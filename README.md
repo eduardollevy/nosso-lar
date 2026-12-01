@@ -14,4 +14,4 @@ Projeto desenvolvido por Eduardo Levy com apoio de ferramentas de IA generativa.
 
 ## Acesso
 
-https://eduardollevybr-ux.github.io/nosso-lar/
+https://eduardollevy.github.io/nosso-lar/
