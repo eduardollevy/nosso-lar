@@ -72,6 +72,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.35;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 body{min-height:100dvh;overscroll-behavior-y:none;background:var(--bg)}
+/* jeito de app: a tela não estica nem desce além do começo e do fim */
+html,body{overscroll-behavior:none}
 .v,.kpi .v,.it .val b,.bar .top-l b,.total-line b,.room .vl,.day-h span,.list-note b{font-variant-numeric:tabular-nums}
 /* foco visível para quem usa teclado */
 button:focus-visible,a:focus-visible,label:focus-visible,[tabindex]:focus-visible,.chip:focus-visible{outline:2.5px solid var(--brand2);outline-offset:2px}
@@ -82,7 +84,7 @@ html.locked,html.locked body{overflow:hidden}
    então a página passa a rolar dentro do body (a rolagem continua igual) */
 @media (hover:none) and (pointer:coarse){
   html{height:100%;overflow:hidden}
-  body{height:100%;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:auto}
+  body{height:100%;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none}
   *{scrollbar-width:none!important}
   *::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 }
