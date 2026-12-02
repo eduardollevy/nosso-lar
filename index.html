@@ -1306,12 +1306,13 @@ button.cap{cursor:pointer}
 :root[data-style] .rise{animation:rise .62s var(--ease-out) both;animation-delay:calc(var(--i,0) * 38ms)}
 :root[data-style] .room:not(.rise){animation:none}
 /* troca de aba: desliza para o lado; abrir e voltar: aproxima e afasta */
-@keyframes nlSlideL{from{transform:translateX(38%);opacity:0}}
-@keyframes nlSlideR{from{transform:translateX(-38%);opacity:0}}
-@keyframes nlEnter{from{opacity:0;transform:scale(.965)}}
-:root[data-style] .view-fwd{animation:nlSlideL .5s var(--ease-out)}
-:root[data-style] .view-back{animation:nlSlideR .5s var(--ease-out)}
-:root[data-style] .view-anim{animation:nlEnter .42s var(--ease-out);transform-origin:50% 0}
+/* padrão do iPhone e do Mac: abrir uma tela empurra da direita, voltar puxa da esquerda, trocar de aba só troca com um esmaecer curto */
+@keyframes nlPush{from{transform:translateX(22%);opacity:0}}
+@keyframes nlPop{from{transform:translateX(-12%);opacity:0}}
+@keyframes nlFade{from{opacity:0}}
+:root[data-style] .view-fwd{animation:nlPush .42s cubic-bezier(.32,.72,0,1)}
+:root[data-style] .view-back{animation:nlPop .42s cubic-bezier(.32,.72,0,1)}
+:root[data-style] .view-anim,:root[data-style] .view-tab{animation:nlFade .22s ease-out}
 :root[data-style] #app{overflow-x:clip}
 /* toque: tudo responde com mola */
 :root[data-style] .btn,:root[data-style] .iconbtn,:root[data-style] .chip,:root[data-style] .cap,:root[data-style] .w-btn,:root[data-style] .pg-n,:root[data-style] .pg-a,:root[data-style] .avatar,:root[data-style] .dd-btn,:root[data-style] .seg button,:root[data-style] .ph-row .pbtns>*,:root[data-style] .th-c,:root[data-style] .qt,:root[data-style] .pj-c{transition:transform .22s var(--spring),background-color .2s,color .2s,box-shadow .2s,border-color .2s,filter .2s}
@@ -1330,8 +1331,8 @@ button.cap{cursor:pointer}
 :root[data-style] .tabs button svg.bump{animation:bump .45s var(--spring)}
 :root[data-style] .tabs .tab-add>span svg,:root[data-style] .btn.add-btn svg{transition:transform .35s var(--spring)}
 :root[data-style] .tabs .tab-add:active>span svg,:root[data-style] .btn.add-btn:active svg{transform:rotate(90deg)}
-:root[data-style] .tabs .pill{transition:left .5s var(--spring),width .5s var(--spring)}
-:root[data-style] .seg .pill{transition:left .45s var(--spring),width .45s var(--spring)}
+:root[data-style] .tabs .pill{transition:left .38s cubic-bezier(.32,.72,0,1),width .38s cubic-bezier(.32,.72,0,1)}
+:root[data-style] .seg .pill{transition:left .32s cubic-bezier(.32,.72,0,1),width .32s cubic-bezier(.32,.72,0,1)}
 /* janelas: no celular sobem com impulso; no computador aparecem com mola */
 :root[data-style] .sheet{transition:transform .5s var(--ease-out)}
 :root[data-style] .sheet-bg{transition:opacity .25s ease}
@@ -1378,6 +1379,52 @@ html.theme-anim *,html.theme-anim *::before,html.theme-anim *::after{transition:
 @keyframes fxIn{from{opacity:0;filter:blur(6px);transform:translateY(8px)}}
 :root[data-style] .fx-in{animation:fxIn .36s var(--ease-out) both}
 </style>
+<style>
+/* toque na barra de cima do iPhone (hora e bateria): volta ao topo, como nos outros apps.
+   O iPhone só faz isso com a rolagem da página inteira; por isso a página fica com 1px de folga
+   e, quando o toque leva essa folga a zero, o app sobe sozinho a área que está rolando. */
+html.tt:not(.locked):not(.ov-open){overflow-y:auto}
+html.tt::after{content:"";display:block;height:1px}
+</style>
+<script>
+(function(){
+if(!matchMedia("(hover:none) and (pointer:coarse)").matches)return;
+var R=document.documentElement;R.classList.add("tt");window.__tt=true;
+var touching=false,quiet=0,busy=false;
+function hold(ms){quiet=Math.max(quiet,Date.now()+ms);}
+addEventListener("touchstart",function(){touching=true;},{passive:true,capture:true});
+addEventListener("touchend",function(){touching=false;hold(400);},{passive:true,capture:true});
+addEventListener("touchcancel",function(){touching=false;hold(400);},{passive:true,capture:true});
+addEventListener("focusout",function(){hold(900);},true);
+addEventListener("resize",function(){hold(900);setTimeout(park,950);});
+if(window.visualViewport)visualViewport.addEventListener("resize",function(){hold(900);});
+function park(){if(window.scrollY<1&&R.scrollHeight>innerHeight)window.scrollTo(0,1);}
+document.addEventListener("DOMContentLoaded",park);
+addEventListener("load",function(){setTimeout(park,50);});
+addEventListener("pageshow",function(){setTimeout(park,50);});
+document.addEventListener("visibilitychange",function(){if(!document.hidden){hold(600);setTimeout(park,100);}});
+function canScroll(e){if(!e||e.nodeType!==1)return false;var s=getComputedStyle(e);return /(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+2&&e.scrollTop>0;}
+function target(){
+ var x=innerWidth/2,ys=[innerHeight/2,innerHeight*0.3,innerHeight*0.7];
+ for(var k=0;k<ys.length;k++){var e=document.elementFromPoint(x,ys[k]);for(;e&&e!==R;e=e.parentElement){if(canScroll(e))return e;}}
+ if(canScroll(document.body))return document.body;
+ return null;
+}
+function glide(el){
+ var from=el.scrollTop,t0=performance.now(),d=Math.min(650,320+from*.12),stop=false;
+ var cancel=function(){stop=true;};addEventListener("touchstart",cancel,{passive:true,once:true,capture:true});
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=0;return;}
+ (function step(now){if(stop)return;var k=Math.min(1,(now-t0)/d);el.scrollTop=from*Math.pow(1-k,4);if(k<1)requestAnimationFrame(step);})(t0);
+}
+addEventListener("scroll",function(){
+ if(window.scrollY>0||busy)return;
+ if(touching||Date.now()<quiet){setTimeout(park,450);return;}
+ var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){setTimeout(park,450);return;}
+ busy=true;var el=target();if(el)glide(el);
+ setTimeout(function(){park();busy=false;},120);
+},{passive:true});
+})();
+</script>
 </head>
 <body>
 <div class="nl-glow" aria-hidden="true"></div>
@@ -1394,8 +1441,21 @@ const SPLASH_MIN = 2000;
 let SPLASH_WAIT = false;
 let SPLASH_T = setTimeout(() => hideSplash(), 12000); // segurança: nunca fica preso na abertura
 /* rolagem da página: no celular quem rola é o body; no computador, a janela */
-const pageY = () => window.scrollY || document.body.scrollTop || 0;
-const pageTo = (top, smooth) => { const o = { top, behavior: smooth ? "smooth" : "auto" }; window.scrollTo(o); if (document.body.scrollTo) document.body.scrollTo(o); };
+const pageY = () => document.body.scrollTop || (window.__tt ? 0 : window.scrollY) || 0;
+const pageTo = (top, smooth) => { if (smooth) return glideTo(top); GL++; pageSet(top); };
+const pageSet = top => { if (!window.__tt) window.scrollTo(0, top); document.body.scrollTop = top; };
+/* rolagem no padrão do Mac e do iPhone: começa rápida e vai freando até parar; um toque ou a roda do mouse interrompem */
+let GL = 0;
+addEventListener("touchstart", () => { GL++; }, { passive:true, capture:true });
+addEventListener("wheel", () => { GL++; }, { passive:true, capture:true });
+function glideTo(to, dur){
+  const from = pageY(), id = ++GL;
+  to = Math.max(0, Math.min(to, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight) - innerHeight));
+  if (Math.abs(to - from) < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) { pageSet(to); return; }
+  const d = dur || Math.min(700, 380 + Math.abs(to - from) * .25), t0 = performance.now(), ease = k => 1 - Math.pow(1 - k, 4);
+  const step = now => { if (id !== GL) return; const k = Math.min(1, (now - t0) / d); pageSet(from + (to - from) * ease(k)); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
 
 /* ================= SUPABASE =================
    Mesmo projeto do Controle e do FLUX (plano gratuito), mas com login próprio:
@@ -1592,7 +1652,7 @@ const S = {
   user:null, projects:[], project:null, role:null,
   rooms:[], stores:[], items:[], wish:[], members:[], people:null, photos:{}, hasPlanned:false, hasFav:false, hasMulti:false, list: lsGet("nl.list", "bought"),
   tab: "casa" /* o app sempre abre na Casa */, roomId:null, pages:[],
-  filter:{ room:"all", store:null, q:"", fav:false }, dash:"rooms", sort: lsGet("nl.sort", "recent"),
+  filter:{ room:"all", store:null, q:"", fav:false }, dash:"rooms", sort: lsGet("nl.sort", "recent"), wsort: lsGet("nl.wsort", "recent"),
   pg:0, wroom:null,
   channel:null, nav:"", recovery:RECOVERY_AT_LOAD, booting:true
 };
@@ -2027,7 +2087,8 @@ async function loadProjectData(){
   if (pl.error && !isNetErr(pl.error)) S.hasPlanned = false; else if (!pl.error) S.hasPlanned = true;
   if (fv.error && !isNetErr(fv.error)) S.hasFav = false; else if (!fv.error) S.hasFav = true;
   if (mu.error && !isNetErr(mu.error)) S.hasMulti = false; else if (!mu.error) S.hasMulti = true;
-  if (err) { console.warn(err.error); toast("Não foi possível carregar todos os dados. Tente novamente", true); }
+  /* falha passageira: sem aviso na tela; o que já estava carregado continua e o app tenta de novo sozinho uma vez */
+  if (err) { console.warn(err.error); if (!loadProjectData.retry) { loadProjectData.retry = setTimeout(async () => { await loadProjectData(); loadProjectData.retry = 0; if (S.project && S.project.id === pid) { S.nav = ""; renderWhenIdle(); } }, 4000); } }
   if (!p.error && !p.data) { // projeto apagado ou acesso removido
     toast("Você não tem mais acesso a este projeto");
     if (S.user) { try { localStorage.removeItem(offProjKey(S.user.id, pid)); } catch {} }
@@ -2290,59 +2351,20 @@ let fxDir = 1;
 function fxDirFrom(btns, val, attr){ const arr = [...btns], a = arr.findIndex(b => b.classList.contains("on")), n = arr.findIndex(b => b.getAttribute(attr) === val); fxDir = n >= a ? 1 : -1; }
 const fxKey = el => el.dataset.id || el.dataset.k || el.getAttribute("data-mode") || "";
 function fxSwap(el, apply){
+  /* troca no padrão do Mac: sem cópia por cima, sem desfoque e sem deslizar para o lado.
+     O conteúdo novo entra no lugar na hora; só o que mudou e está à vista aparece com um esmaecer curto.
+     O que continua no mesmo lugar fica parado. */
   if (!el) return;
+  (el._fxa || []).forEach(a => a.cancel()); el._fxa = [];
   const reduce = !document.documentElement.hasAttribute("data-style") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) { apply(); return; }
-  let mode = fxMode(); const dir = fxDir, tk = (el._fx = (el._fx || 0) + 1);
-  /* limpa uma animação anterior que ainda não terminou */
-  $$(".fx-ghost", el).forEach(g => g.remove()); el.style.height = ""; el.style.overflow = "";
-  const oldH = el.offsetHeight;
-  const done = ms => setTimeout(() => { if (el._fx !== tk) return; $$(".fx-ghost", el).forEach(g => g.remove()); el.style.height = ""; el.style.overflow = ""; el.classList.remove("fx-run"); }, ms);
-  const growH = (ms) => { const nh = el.scrollHeight; if (Math.abs(nh - oldH) < 2) return; el.style.height = oldH + "px"; void el.offsetWidth; el.style.transition = `height ${ms}ms cubic-bezier(.16,1,.3,1)`; el.style.height = nh + "px"; setTimeout(() => { if (el._fx === tk) el.style.transition = ""; }, ms); };
-  if (mode === "C") {
-    /* reorganizar: os itens que continuam deslizam até o novo lugar, os que saem encolhem e os novos crescem */
-    const base = el.getBoundingClientRect(), old = new Map(), olds = [];
-    $$("[data-id]", el).forEach(n => { if (n.closest(".fx-ghost")) return; const r = n.getBoundingClientRect(); old.set(fxKey(n), r); olds.push([n, r]); });
-    apply();
-    el.classList.add("fx-run"); el.style.position = "relative";
-    const nb = el.getBoundingClientRect(), keep = new Set();
-    $$("[data-id]", el).forEach((n, i) => {
-      const r0 = old.get(fxKey(n)), r1 = n.getBoundingClientRect();
-      if (r0) { keep.add(fxKey(n)); const dx = r0.left - r1.left, dy = r0.top - r1.top;
-        if (dx || dy) n.animate([{ transform:`translate(${dx}px,${dy}px)` }, { transform:"none" }], { duration:520, easing:"cubic-bezier(.2,1.15,.3,1)" }); }
-      else n.animate([{ opacity:0, transform:"scale(.82)" }, { opacity:1, transform:"none" }], { duration:420, delay:120 + Math.min(i, 8) * 25, easing:"cubic-bezier(.2,1.2,.3,1)", fill:"backwards" });
-    });
-    olds.forEach(([n, r]) => { if (keep.has(fxKey(n))) return; const g = n.cloneNode(true); g.classList.add("fx-ghost"); g.removeAttribute("data-act"); Object.assign(g.style, { position:"absolute", left:(r.left - nb.left) + "px", top:(r.top - nb.top) + "px", width:r.width + "px", height:r.height + "px", margin:0, pointerEvents:"none", zIndex:0 });
-      el.appendChild(g); g.animate([{ opacity:1, transform:"none" }, { opacity:0, transform:"scale(.82)" }], { duration:260, easing:"ease-in", fill:"forwards" }); });
-    growH(520); done(620); return;
-  }
-  /* as demais: o conteúdo antigo vira uma cópia por cima, que sai enquanto o novo entra */
-  const ghost = document.createElement("div"); ghost.className = "fx-ghost"; ghost.innerHTML = el.innerHTML;
-  $$("[id]", ghost).forEach(n => n.removeAttribute("id"));
-  Object.assign(ghost.style, { position:"absolute", left:0, top:0, width:"100%", pointerEvents:"none" });
-  /* o que continua no mesmo lugar não pisca: fica parado, sem sair nem entrar de novo */
-  const ITEMS = ".pgrid>*,.wgrid>*,.w-sec,.card.group>*,.bars>*,.pager";
+  const ITEMS = ".pgrid>*,.wgrid>*,.w-sec,.card.group>*,.bars>*,.pager,.pg-info,.empty";
   const before = new Map(); $$(ITEMS, el).forEach(n => { const k = fxKey(n); if (k) before.set(k, n.getBoundingClientRect()); });
   apply();
-  const still = new Set(); $$(ITEMS, el).forEach(n => { const k = fxKey(n), r0 = k && before.get(k); if (!r0) return; const r1 = n.getBoundingClientRect(); if (Math.abs(r0.left - r1.left) < 2 && Math.abs(r0.top - r1.top) < 2 && Math.abs(r0.width - r1.width) < 2) still.add(k); });
-  if (still.size) { mode = "D"; $$(ITEMS, ghost).forEach(n => { if (still.has(fxKey(n))) n.style.visibility = "hidden"; }); }
-  el.classList.add("fx-run"); el.style.position = "relative"; if (mode === "A") el.style.overflow = "clip";
-  el.appendChild(ghost);
-  const kids = [...el.children].filter(c => c !== ghost);
-  const OUT = { A:[{ opacity:1, transform:"none" }, { opacity:0, transform:`translateX(${-dir * 28}%)` }],
-                B:[{ opacity:1 }, { opacity:0 }],
-                D:[{ opacity:1 }, { opacity:0 }],
-                E:[{ opacity:1, transform:"none" }, { opacity:0, transform:"scale(.95)" }] }[mode];
-  const IN  = { A:[{ opacity:0, transform:`translateX(${dir * 28}%)` }, { opacity:1, transform:"none" }],
-                B:[{ opacity:0, transform:"scale(.995)" }, { opacity:1, transform:"none" }],
-                E:[{ opacity:0, transform:"scale(1.035)" }, { opacity:1, transform:"none" }] }[mode];
-  const tOut = { A:300, B:220, D:140, E:220 }[mode], tIn = { A:420, B:320, E:380 }[mode];
-  ghost.animate(OUT, { duration:tOut, easing: mode === "A" ? "cubic-bezier(.4,0,.2,1)" : "ease-out", fill:"forwards" });
-  if (mode === "D") {
-    const items = $$(ITEMS, el).filter(n => !n.closest(".fx-ghost") && !still.has(fxKey(n)));
-    items.slice(0, 14).forEach((n, i) => n.animate([{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], { duration:380, delay:90 + i * 30, easing:"cubic-bezier(.16,1,.3,1)", fill:"backwards" }));
-  } else kids.forEach(k => k.animate(IN, { duration:tIn, delay: mode === "B" ? 60 : 0, easing: mode === "A" ? "cubic-bezier(.16,1,.3,1)" : "cubic-bezier(.2,.9,.3,1)", fill:"backwards" }));
-  growH(420); done(Math.max(tOut, (tIn || 0) + 60, 520));
+  const all = $$(ITEMS, el);
+  const changed = all.filter(n => { const k = fxKey(n), r0 = k && before.get(k); if (!r0) return true; const r1 = n.getBoundingClientRect(); return Math.abs(r0.left - r1.left) > 1 || Math.abs(r0.top - r1.top) > 1 || Math.abs(r0.width - r1.width) > 1; });
+  const H = innerHeight, vis = (all.length ? changed : [el]).filter(n => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < H; }).slice(0, 12);
+  vis.forEach((n, i) => el._fxa.push(n.animate([{ opacity:0, transform:"translateY(6px)" }, { opacity:1, transform:"none" }], { duration:280, delay:Math.min(i, 8) * 18, easing:"cubic-bezier(.22,1,.36,1)", fill:"backwards" })));
 }
 function riseIn(root, sel){
   if (!root || !document.documentElement.hasAttribute("data-style")) return;
@@ -2359,7 +2381,8 @@ function render(){
   const sameView = key === lastKey;
   const y = pageY();
   const oldPill = $("#tabpill") ? { left: $("#tabpill").style.left, width: $("#tabpill").style.width } : null;
-  const anim = sameView ? "" : (S.nav === "fwd" ? "view-fwd" : S.nav === "back" ? "view-back" : "view-anim");
+  const anim = sameView ? "" : (S.nav === "fwd" ? "view-fwd" : S.nav === "back" ? "view-back" : S.nav === "tab" ? "view-tab" : "view-anim");
+  const firstIn = !sameView && (S.nav === "fade" || !lastKey || lastKey === "welcome");
   const body = S.pages.length ? viewPage() : tabBody();
   const fab = ""; /* o + agora fica no meio da barra de baixo (estilo FLUX) */
   document.body.classList.remove("auth-on"); syncLock();
@@ -2372,7 +2395,7 @@ function render(){
   syncBackGuard();
   placeTabPill(oldPill);
   fitRecent();
-  if (!sameView) { countUp(); riseIn($("#view")); }
+  if (!sameView) { countUp(); if (firstIn) riseIn($("#view")); }
   if (prevTab !== S.tab) { const sv = $("#tabs button.on svg"); if (sv) { sv.classList.remove("bump"); void sv.offsetWidth; sv.classList.add("bump"); } }
   prevTab = S.tab;
   growBars();
@@ -2477,7 +2500,7 @@ function keepInView(sel){
   const el = $(sel); if (!el) return;
   const head = $(".top") ? $(".top").getBoundingClientRect().bottom : 0;
   const t = el.getBoundingClientRect().top;
-  if (t < head) pageTo(Math.max(0, pageY() + t - head - 12));
+  if (t < head) glideTo(Math.max(0, pageY() + t - head - 12));
 }
 /* sombra no topo quando a página rola */
 /* tela Casa no computador: cômodos em linhas equilibradas e só as últimas compras que cabem inteiras no espaço */
@@ -2706,7 +2729,11 @@ function relist(){
     fxSwap(body, () => { body.innerHTML = nb.innerHTML; });
   } else fxSwap(el, () => keepX(el, () => { el.innerHTML = tpl.innerHTML; }));
 }
-function sortedBought(list){ return S.sort === "value" ? [...list].sort((a, b) => itemTotal(b) - itemTotal(a)) : S.sort === "name" ? byName(list) : byRecent(list); }
+function sortedBy(list, how){ return how === "value" ? [...list].sort((a, b) => itemTotal(b) - itemTotal(a)) : how === "name" ? byName(list) : byRecent(list); }
+function sortedBought(list){ return sortedBy(list, S.sort); }
+/* ordem das listas: mais recentes, maior valor e A a Z (as mesmas opções em compradas e em quero comprar) */
+const SORTS = [["recent","Mais recentes"],["value","Maior valor"],["name","A a Z"]];
+const sortChips = (act, cur, label) => `<div class="sort-c" role="group" aria-label="${label}">${SORTS.map(([v, l]) => `<button class="chip ${cur === v ? "on" : ""}" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join("")}</div>`;
 function pageOf(list){ const n = Math.max(1, Math.ceil(list.length / perPage())); S.pg = Math.max(0, Math.min(S.pg, n - 1)); return list.slice(S.pg * perPage(), S.pg * perPage() + perPage()); }
 function pager(total){
   const per = perPage(), n = Math.ceil(total / per); if (n <= 1) return "";
@@ -2733,8 +2760,9 @@ function wishCard(i, showRoom){
   return `<div class="wc ${i.favorite ? "is-fav" : ""}" data-act="item" data-id="${i.id}" role="button" tabindex="0"><span class="wc-ph">${thumbIn(i, r ? r.icon : "bookmark")}</span><span class="wc-n">${esc(i.name)}</span><span class="wc-s">${esc(sub)}${pendIco(i.id)}</span><span class="w-acts">${favBtn(i)}${lk ? `<a class="w-btn" href="${esc(lk)}" target="_blank" rel="noopener" aria-label="Abrir link" title="Abrir link">${ic("external")}</a>` : ""}${canEdit() ? `<button class="w-btn buy" data-act="buy" data-id="${i.id}" aria-label="Marcar como comprado" title="Marcar como comprado">${ic("check")}</button>` : ""}</span></div>`;
 }
 function wishBody(list){
-  const groups = wishGroups(list), cur = groups.find(g => g.k === S.wroom), arr = cur ? cur.arr : favFirst(list);
+  const groups = wishGroups(list), cur = groups.find(g => g.k === S.wroom), arr = sortedBy(cur ? cur.arr : list, S.wsort);
   return `<div class="chips wtabs" role="group" aria-label="Filtrar por cômodo"><button class="chip ${cur ? "" : "on"}" data-act="wtab" data-k="" aria-pressed="${!cur}">Todos <span class="seg-n">${list.length}</span></button>${groups.map(g => `<button class="chip ${cur && cur.k === g.k ? "on" : ""}" data-act="wtab" data-k="${g.k}" aria-pressed="${!!(cur && cur.k === g.k)}">${ic(g.icon)}${esc(g.name)} <span class="seg-n">${g.arr.length}</span></button>`).join("")}</div>
+    <div class="list-bar">${sortChips("wsort", S.wsort, "Ordenar itens")}</div>
     <div id="w-body">${wishSections(arr, !cur)}</div>`;
 }
 /* quero comprar: favoritos (próximas compras) numa seção no topo; o resto embaixo, mais apagado */
@@ -2757,8 +2785,7 @@ function itemsListHtml(){
   const list = filteredItems(), t = totals(list);
   if (!S.items.length) return emptyBox({ icon:"list", title:"Nenhuma compra ainda", text:"As compras registradas do enxoval aparecem aqui.", action:addBtn("Nova compra", `data-act="addItem"`) });
   if (!list.length) return emptyBox({ text:"Nenhuma compra encontrada com este filtro." });
-  const SORTS = [["recent","Mais recentes"],["value","Maior valor"],["name","A a Z"]];
-  const sortBtns = `<div class="sort-c" role="group" aria-label="Ordenar compras">${SORTS.map(([v, l]) => `<button class="chip ${S.sort === v ? "on" : ""}" data-act="sort" data-v="${v}" aria-pressed="${S.sort === v}">${l}</button>`).join("")}</div>`;
+  const sortBtns = sortChips("sort", S.sort, "Ordenar compras");
   const sorted = sortedBought(list);
   return `<div class="list-bar">${sortBtns}<div class="list-note">${buysTxt(list.length)} · <b>${money(t.value)}</b></div></div><div id="b-body"><div class="pgrid">${pageOf(sorted).map(boughtCard).join("")}</div>${pager(sorted.length)}</div>`;
 }
@@ -3602,7 +3629,7 @@ function passwordForm(){
 
 /* ================= CLIQUES ================= */
 const ACT = {
-  tab: d => { if (S.tab === d.tab && !S.roomId && !S.pages.length) { pageTo(0, true); return; } const order = TABS.map(t => t[0]); S.nav = order.indexOf(d.tab) > order.indexOf(S.tab) ? "fwd" : "back"; S.tab = d.tab; S.roomId = null; S.pages = []; lsSet("nl.tab", S.tab); render(); },
+  tab: d => { if (S.tab === d.tab && !S.roomId && !S.pages.length) { pageTo(0, true); return; } S.nav = "tab"; S.tab = d.tab; S.roomId = null; S.pages = []; lsSet("nl.tab", S.tab); render(); },
   room: d => openPage("room", d.id),
   page: d => openPage(d.kind, d.id),
   back: () => { if (S.pages.length) S.pages.pop(); else S.roomId = null; S.nav = "back"; render(); },
@@ -3618,9 +3645,10 @@ const ACT = {
   store: d => openPage("store", d.id),
   editStore: d => { const st = storeById(d.id); if (st) storeForm(st); },
   fRoom: d => { fxDirFrom($$(".rchips [data-act=fRoom]"), d.id, "data-id"); fxUse("D"); S.filter.room = d.id; S.pg = 0; const el = $("#items-list"); if (el) { $$(".chips [data-act=fRoom]").forEach(c => { c.classList.toggle("on", c.dataset.id === d.id); c.setAttribute("aria-pressed", c.dataset.id === d.id); }); relist(); } else render(); },
-  fStore: d => { S.filter.store = d.id || null; if (d.go) { S.filter.room = "all"; S.filter.q = ""; S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "fwd"; } render(); if (!d.go) keepInView(".filters"); },
+  fStore: d => { S.filter.store = d.id || null; if (d.go) { S.filter.room = "all"; S.filter.q = ""; S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "tab"; } render(); if (!d.go) keepInView(".filters"); },
   dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "months" ? 1 : -1; S.dash = d.mode; fxUse("A"); segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
-  sort: d => { fxDirFrom($$("[data-act=sort]"), d.v, "data-v"); S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
+  sort: d => { if (S.sort === d.v) return; S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
+  wsort: d => { if (S.wsort === d.v) return; S.wsort = d.v; lsSet("nl.wsort", S.wsort); relist(); },
   pg: d => { fxDir = (+d.p || 0) >= S.pg ? 1 : -1; fxUse("A"); S.pg = Math.max(0, +d.p || 0); relist(); keepInView("#items-list"); },
   toWish: () => { S.list = "wish"; lsSet("nl.list", S.list); S.pg = 0; ACT.tab({ tab:"compras" }); },
   rlist: d => { if (S.rlist === d.v) return; fxDir = d.v === "wish" ? 1 : -1; S.rlist = d.v; fxUse("A"); segOn($(".rseg"), "data-v", d.v); swapParts("rl-body"); },
