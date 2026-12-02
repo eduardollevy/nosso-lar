@@ -450,7 +450,8 @@ button.it:active,button.proj-row:active{background:var(--soft)}
 .bar .top-l span em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .top-l b{font-weight:600;flex:none}
 .bar .track{height:8px;border-radius:999px;background:var(--soft);margin-top:9px;overflow:hidden}
-.bar .fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--brand2),var(--brand));width:0;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.bar .fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--brand2),var(--brand));clip-path:inset(0 100% 0 0 round 999px)}
+.bar .fill.grown{clip-path:none}
 .bar .meta{font-size:12px;color:var(--muted);margin-top:6px}
 .bar svg{width:18px;height:18px;color:var(--brand)}
 .cols{display:flex;align-items:flex-end;gap:6px;height:170px;padding:16px 14px 8px}
@@ -2243,7 +2244,16 @@ function segOn(seg, attr, val){
   const on = $("button.on", seg), pill = $(".pill", seg);
   if (on && pill) { pill.style.left = on.offsetLeft + "px"; pill.style.width = on.offsetWidth + "px"; }
 }
+/* barras do painel: crescem só recortando a pintura (sem recalcular o layout a cada quadro), então não engasgam na troca de aba */
+function growBars(root){
+  $$(".fill[data-g]:not(.grown)", root || document).filter(el => !el.closest(".fx-ghost")).forEach((el, i) => {
+    el.classList.add("grown");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate([{ clipPath:"inset(0 100% 0 0 round 999px)" }, { clipPath:"inset(0 0% 0 0 round 999px)" }], { duration:800, delay:140 + Math.min(i, 10) * 30, easing:"cubic-bezier(.2,.8,.2,1)", fill:"backwards" });
+  });
+}
 function animBars(root){
+  growBars(root);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     $$("[data-w]", root).forEach(el => el.style.width = el.dataset.w + "%");
     $$("[data-h]", root).forEach(el => el.style.height = el.dataset.h + "%");
@@ -2355,6 +2365,7 @@ function render(){
   if (!sameView) { countUp(); riseIn($("#view")); }
   if (prevTab !== S.tab) { const sv = $("#tabs button.on svg"); if (sv) { sv.classList.remove("bump"); void sv.offsetWidth; sv.classList.add("bump"); } }
   prevTab = S.tab;
+  growBars();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     $$("[data-w]").forEach(el => el.style.width = el.dataset.w + "%");
     $$("[data-h]").forEach(el => el.style.height = el.dataset.h + "%");
@@ -2790,7 +2801,7 @@ function barsCard(rows, total, attrs, two){
   const mx = Math.max(...rows.map(r => r.v.value), 1);
   return `<div class="card bars flat ${two && rows.length > 1 ? "two" : ""}">${rows.map(r => `<button class="bar" ${attrs(r)}>
     <div class="top-l"><span>${ic(r.icon)}<em>${esc(r.name)}</em></span><b>${money(r.v.value)}${ic("right")}</b></div>
-    <div class="track"><div class="fill" data-w="${(r.v.value / mx * 100).toFixed(1)}"></div></div>
+    <div class="track"><div class="fill" data-g style="width:${(r.v.value / mx * 100).toFixed(1)}%"></div></div>
     <div class="meta">${buysTxt(r.v.count)} · ${qtyTxt(r.v.qty)} · ${total ? Math.round(r.v.value / total * 100) : 0}% do total</div></button>`).join("")}</div>`;
 }
 
