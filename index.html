@@ -1379,56 +1379,7 @@ html.theme-anim *,html.theme-anim *::before,html.theme-anim *::after{transition:
 @keyframes fxIn{from{opacity:0;filter:blur(6px);transform:translateY(8px)}}
 :root[data-style] .fx-in{animation:fxIn .36s var(--ease-out) both}
 </style>
-<style>
-/* toque na barra de cima do iPhone (hora e bateria): volta ao topo, como nos outros apps.
-   O iPhone só faz isso com a rolagem da página inteira; por isso a página fica com 1px de folga
-   e, quando o toque leva essa folga a zero, o app sobe sozinho a área que está rolando. */
-html.tt:not(.locked):not(.ov-open){overflow-y:auto}
-html.tt::after{content:"";display:block;height:1px}
-</style>
-<script>
-(function(){
-if(!matchMedia("(hover:none) and (pointer:coarse)").matches)return;
-var R=document.documentElement;R.classList.add("tt");window.__tt=true;
-var touching=false,quiet=0,busy=false;
-function hold(ms){quiet=Math.max(quiet,Date.now()+ms);}
-addEventListener("touchstart",function(){touching=true;},{passive:true,capture:true});
-addEventListener("touchend",function(){touching=false;hold(900);},{passive:true,capture:true});
-addEventListener("touchcancel",function(){touching=false;hold(400);},{passive:true,capture:true});
-addEventListener("focusout",function(){hold(900);},true);
-addEventListener("resize",function(){hold(900);setTimeout(park,950);});
-if(window.visualViewport)visualViewport.addEventListener("resize",function(){hold(900);});
-var lastInner=0;
-/* rolagem de qualquer área (com o dedo ou no embalo depois de soltar): nunca conta como toque na barra */
-document.addEventListener("scroll",function(e){if(e.target!==document)lastInner=Date.now();},{passive:true,capture:true});
-function idle(){return !touching&&Date.now()>=quiet&&Date.now()-lastInner>900;}
-function park(){if(!idle()){setTimeout(park,500);return;}if(window.scrollY<1&&R.scrollHeight>innerHeight)window.scrollTo(0,1);}
-document.addEventListener("DOMContentLoaded",park);
-addEventListener("load",function(){setTimeout(park,50);});
-addEventListener("pageshow",function(){setTimeout(park,50);});
-document.addEventListener("visibilitychange",function(){if(!document.hidden){hold(600);setTimeout(park,100);}});
-function canScroll(e){if(!e||e.nodeType!==1)return false;var s=getComputedStyle(e);return /(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+2&&e.scrollTop>0;}
-function target(){
- var x=innerWidth/2,ys=[innerHeight/2,innerHeight*0.3,innerHeight*0.7];
- for(var k=0;k<ys.length;k++){var e=document.elementFromPoint(x,ys[k]);for(;e&&e!==R;e=e.parentElement){if(canScroll(e))return e;}}
- if(canScroll(document.body))return document.body;
- return null;
-}
-function glide(el){
- var from=el.scrollTop,t0=performance.now(),d=Math.min(650,320+from*.12),stop=false;
- var cancel=function(){stop=true;};addEventListener("touchstart",cancel,{passive:true,once:true,capture:true});
- if(matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=0;return;}
- (function step(now){if(stop)return;var k=Math.min(1,(now-t0)/d);el.scrollTop=from*Math.pow(1-k,4);if(k<1)requestAnimationFrame(step);})(t0);
-}
-addEventListener("scroll",function(){
- if(window.scrollY>0||busy)return;
- if(!idle()){setTimeout(park,500);return;}
- var a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){setTimeout(park,450);return;}
- busy=true;var el=target();if(el)glide(el);
- setTimeout(function(){park();busy=false;},120);
-},{passive:true});
-})();
-</script>
+
 </head>
 <body>
 <div class="nl-glow" aria-hidden="true"></div>
@@ -1445,9 +1396,9 @@ const SPLASH_MIN = 2000;
 let SPLASH_WAIT = false;
 let SPLASH_T = setTimeout(() => hideSplash(), 12000); // segurança: nunca fica preso na abertura
 /* rolagem da página: no celular quem rola é o body; no computador, a janela */
-const pageY = () => document.body.scrollTop || (window.__tt ? 0 : window.scrollY) || 0;
+const pageY = () => window.scrollY || document.body.scrollTop || 0;
 const pageTo = (top, smooth) => { if (smooth) return glideTo(top); GL++; pageSet(top); };
-const pageSet = top => { if (!window.__tt) window.scrollTo(0, top); document.body.scrollTop = top; };
+const pageSet = top => { window.scrollTo(0, top); document.body.scrollTop = top; };
 /* rolagem no padrão do Mac e do iPhone: começa rápida e vai freando até parar; um toque ou a roda do mouse interrompem */
 let GL = 0;
 addEventListener("touchstart", () => { GL++; }, { passive:true, capture:true });
@@ -2355,20 +2306,37 @@ let fxDir = 1;
 function fxDirFrom(btns, val, attr){ const arr = [...btns], a = arr.findIndex(b => b.classList.contains("on")), n = arr.findIndex(b => b.getAttribute(attr) === val); fxDir = n >= a ? 1 : -1; }
 const fxKey = el => el.dataset.id || el.dataset.k || el.getAttribute("data-mode") || "";
 function fxSwap(el, apply){
-  /* troca no padrão do Mac: sem cópia por cima, sem desfoque e sem deslizar para o lado.
-     O conteúdo novo entra no lugar na hora; só o que mudou e está à vista aparece com um esmaecer curto.
-     O que continua no mesmo lugar fica parado. */
+  /* troca animada do conteúdo, sem cópias por cima e sem desfoque:
+     ordenar e filtrar ("C" e "D"): os itens que continuam deslizam até o novo lugar e os que chegam crescem no lugar, um depois do outro;
+     páginas e listas ("A"): o conteúdo novo entra do lado do toque (próxima página pela direita, anterior pela esquerda) */
   if (!el) return;
   (el._fxa || []).forEach(a => a.cancel()); el._fxa = [];
   const reduce = !document.documentElement.hasAttribute("data-style") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) { apply(); return; }
-  const ITEMS = ".pgrid>*,.wgrid>*,.w-sec,.card.group>*,.bars>*,.pager,.pg-info,.empty";
-  const before = new Map(); $$(ITEMS, el).forEach(n => { const k = fxKey(n); if (k) before.set(k, n.getBoundingClientRect()); });
+  const mode = fxMode(), dir = fxDir, E = "cubic-bezier(.32,.72,0,1)", H = innerHeight;
+  const ITEMS = ".pgrid>*,.wgrid>*,.w-sec,.card.group>*,.bars>*,.empty";
+  const key = n => fxKey(n) || ("t:" + n.className + "|" + n.textContent.slice(0, 60));
+  const seen = r => r.bottom > -60 && r.top < H + 60;
+  const go = (n, frames, o) => el._fxa.push(n.animate(frames, o));
+  const before = new Map(); $$(ITEMS, el).forEach(n => before.set(key(n), n.getBoundingClientRect()));
   apply();
   const all = $$(ITEMS, el);
-  const changed = all.filter(n => { const k = fxKey(n), r0 = k && before.get(k); if (!r0) return true; const r1 = n.getBoundingClientRect(); return Math.abs(r0.left - r1.left) > 1 || Math.abs(r0.top - r1.top) > 1 || Math.abs(r0.width - r1.width) > 1; });
-  const H = innerHeight, vis = (all.length ? changed : [el]).filter(n => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < H; }).slice(0, 12);
-  vis.forEach((n, i) => el._fxa.push(n.animate([{ opacity:0, transform:"translateY(6px)" }, { opacity:1, transform:"none" }], { duration:280, delay:Math.min(i, 8) * 18, easing:"cubic-bezier(.22,1,.36,1)", fill:"backwards" })));
+  if (!all.length) { go(el, [{ opacity:0 }, { opacity:1 }], { duration:220, easing:"ease-out" }); return; }
+  if (mode === "A") {
+    all.filter(n => seen(n.getBoundingClientRect())).slice(0, 16).forEach((n, k) =>
+      go(n, [{ opacity:0, transform:`translateX(${dir * 40}px)` }, { opacity:1, transform:"none" }], { duration:420, delay:k * 16, easing:E, fill:"backwards" }));
+    return;
+  }
+  let k = 0;
+  all.forEach(n => {
+    const r1 = n.getBoundingClientRect(); if (!seen(r1)) return;
+    const r0 = before.get(key(n));
+    if (r0) {
+      const dx = r0.left - r1.left, dy = r0.top - r1.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      go(n, [{ transform:`translate(${dx}px,${dy}px)` }, { transform:"none" }], { duration:480, easing:E });
+    } else go(n, [{ opacity:0, transform:"scale(.92)" }, { opacity:1, transform:"none" }], { duration:360, delay:60 + Math.min(k++, 10) * 24, easing:E, fill:"backwards" });
+  });
 }
 function riseIn(root, sel){
   if (!root || !document.documentElement.hasAttribute("data-style")) return;
@@ -3651,8 +3619,8 @@ const ACT = {
   fRoom: d => { fxDirFrom($$(".rchips [data-act=fRoom]"), d.id, "data-id"); fxUse("D"); S.filter.room = d.id; S.pg = 0; const el = $("#items-list"); if (el) { $$(".chips [data-act=fRoom]").forEach(c => { c.classList.toggle("on", c.dataset.id === d.id); c.setAttribute("aria-pressed", c.dataset.id === d.id); }); relist(); } else render(); },
   fStore: d => { S.filter.store = d.id || null; if (d.go) { S.filter.room = "all"; S.filter.q = ""; S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "tab"; } render(); if (!d.go) keepInView(".filters"); },
   dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "months" ? 1 : -1; S.dash = d.mode; fxUse("A"); segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
-  sort: d => { if (S.sort === d.v) return; S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
-  wsort: d => { if (S.wsort === d.v) return; S.wsort = d.v; lsSet("nl.wsort", S.wsort); relist(); },
+  sort: d => { if (S.sort === d.v) return; fxUse("C"); S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
+  wsort: d => { if (S.wsort === d.v) return; fxUse("C"); S.wsort = d.v; lsSet("nl.wsort", S.wsort); relist(); },
   pg: d => { fxDir = (+d.p || 0) >= S.pg ? 1 : -1; fxUse("A"); S.pg = Math.max(0, +d.p || 0); relist(); keepInView("#items-list"); },
   toWish: () => { S.list = "wish"; lsSet("nl.list", S.list); S.pg = 0; ACT.tab({ tab:"compras" }); },
   rlist: d => { if (S.rlist === d.v) return; fxDir = d.v === "wish" ? 1 : -1; S.rlist = d.v; fxUse("A"); segOn($(".rseg"), "data-v", d.v); swapParts("rl-body"); },
