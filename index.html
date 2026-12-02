@@ -2791,7 +2791,7 @@ function viewDash(){
   }
   return `<div class="page-t"><h2>Painel</h2></div>
   <div class="dash-top">
-    <div class="hero-t"><div class="label">Total do enxoval</div><div class="v" data-count="${t.value}">${money(t.value)}</div><div class="caps"><span class="cap">${plural(S.rooms.length, "cômodo", "cômodos")}</span><span class="cap">${plural(S.stores.length, "loja", "lojas")}</span></div></div>
+    <div class="hero-t"><div class="label">Total do enxoval</div><div class="v" data-count="${t.value}">${money(t.value)}</div></div>
     <div class="card kpi"><span class="k-ic">${ic("bag")}</span><div class="label">Compras</div><div class="v">${t.count}</div></div>
     <div class="card kpi"><span class="k-ic">${ic("box")}</span><div class="label">Itens</div><div class="v">${(+t.qty).toLocaleString("pt-BR")}</div></div>
     <div class="card kpi"><span class="k-ic">${ic("chart")}</span><div class="label" title="Média por compra">Média</div><div class="v" title="${money(t.count ? t.value / t.count : 0)}">${moneyShort(t.count ? t.value / t.count : 0)}</div></div>
