@@ -1000,6 +1000,7 @@ button.cap{cursor:pointer}
 :root[data-style] .dash-body .card.bars{margin-top:0}
 /* compras: cômodos em cápsulas e cartões sem borda */
 .rchips{margin-top:0}
+.fchips{margin-top:16px;margin-bottom:4px}
 @media (min-width:900px){.filters .rchips{flex:1}}
 :root[data-style] .pc{border:0;background:transparent;padding:0;box-shadow:none}
 :root[data-style] .pc-ph{border-radius:16px}
@@ -2743,7 +2744,7 @@ function viewItems(){
         ${S.rooms.map(r => `<button class="chip ${f.room===r.id?"on":""}" data-act="fRoom" data-id="${r.id}" aria-pressed="${f.room===r.id}">${ic(r.icon)}${esc(r.name)}</button>`).join("")}
         ${hasNone || f.room === "none" ? `<button class="chip ${f.room==="none"?"on":""}" data-act="fRoom" data-id="none" aria-pressed="${f.room==="none"}">${ic("box")}Sem cômodo</button>` : ""}
       </div>`}</div>
-    ${st || (f.month && S.list !== "wish") ? `<div class="chips mt-sm">${st ? `<button class="chip on" data-act="fStore" data-id="" aria-label="Tirar filtro da loja ${esc(st.name)}">${ic("store")}${esc(st.name)} ${ic("x")}</button>` : ""}${f.month && S.list !== "wish" ? `<button class="chip on" data-act="fMonth" data-id="" aria-label="Tirar filtro do mês ${esc(monthName(f.month))}">${ic("calendar")}${esc(monthName(f.month))} ${ic("x")}</button>` : ""}</div>` : ""}
+    ${st || (f.month && S.list !== "wish") ? `<div class="chips fchips">${st ? `<button class="chip on" data-act="fStore" data-id="" aria-label="Tirar filtro da loja ${esc(st.name)}">${ic("store")}${esc(st.name)} ${ic("x")}</button>` : ""}${f.month && S.list !== "wish" ? `<button class="chip on" data-act="fMonth" data-id="" aria-label="Tirar filtro do mês ${esc(monthName(f.month))}">${ic("calendar")}${esc(monthName(f.month))} ${ic("x")}</button>` : ""}</div>` : ""}
     <div id="items-list">${itemsListHtml()}</div></div>`;
 }
 
