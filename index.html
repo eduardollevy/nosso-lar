@@ -24,6 +24,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <style>
+/* barra de rolagem fina no computador, da cor do fundo (mesmo padrão do FLUX) */
+*{--sb:color-mix(in srgb,var(--muted) 60%,var(--bg));scrollbar-width:thin;scrollbar-color:var(--sb) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--sb);border-radius:99px;border:2px solid var(--bg)}
+@media (hover:hover){::-webkit-scrollbar-thumb:hover{background:var(--muted)}}
+::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+
 :root{
   --bg:#F7F3EE; --bg2:#EFE7DD; --card:#FFFFFF; --ink:#2B211B; --ink2:#5A4A3F; --muted:#8C7D71;
   --line:#E7DDD1; --soft:#F1E8DE; --brand:#7A5236; --brand2:#A47551; --brandInk:#FFFFFF;
@@ -245,6 +254,10 @@ input[type=date].input{display:flex;align-items:center;line-height:var(--h-ctl);
 .pf-av .avatar.xl{margin-bottom:0}
 .pf-cam{position:absolute;right:-2px;bottom:0;width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brandInk);display:grid;place-items:center;box-shadow:0 0 0 3px var(--sheet,var(--bg))}
 .pf-cam .i{width:17px;height:17px}
+/* lojas: barra e parte do total de cada loja */
+.st-tr{height:6px;border-radius:99px;background:var(--soft);margin-top:8px;overflow:hidden}
+.st-tr i{display:block;height:100%;border-radius:99px;background:var(--brand)}
+.st-pc{display:block;font-size:12.5px;color:var(--muted);font-weight:500;text-align:right;margin-top:2px;white-space:nowrap}
 .pf-rm{font-size:13px;font-weight:600;color:var(--muted);background:none;border:0;padding:4px 10px}
 .pwf{position:relative}
 .pwf .input{padding-right:52px}
@@ -2734,20 +2747,22 @@ function viewItems(){
 /* ---------- painel ---------- */
 function viewDash(){
   const t = totals(S.items);
-  const mode = S.dash === "stores" ? "stores" : "rooms";
+  const mode = S.dash === "months" ? "months" : "rooms";
   const seg = `<div class="seg ics dash-seg" id="dash-seg"><span class="pill"></span>
     <button data-act="dash" data-mode="rooms" class="${mode==="rooms"?"on":""}">${ic("home")} Cômodos</button>
-    <button data-act="dash" data-mode="stores" class="${mode==="stores"?"on":""}">${ic("store")} Lojas</button></div>`;
+    <button data-act="dash" data-mode="months" class="${mode==="months"?"on":""}">${ic("calendar")} Mês a mês</button></div>`;
   let inner = "";
   if (!S.items.length) inner = emptyBox({ mt:false, icon:"chart", title:"Nenhuma compra ainda", text:"Os gráficos aparecem assim que houver compras registradas.", action:addBtn("Nova compra", `data-act="addItem"`) });
   else if (mode === "rooms") {
     const per = byKey(S.items, i => i.room_id && roomById(i.room_id) ? i.room_id : "none");
     const rows = [...per.entries()].map(([k, v]) => ({ k, v, name: k === "none" ? "Sem cômodo" : roomById(k).name, icon: k === "none" ? "box" : roomById(k).icon })).sort((a,b) => b.v.value - a.v.value);
     inner = barsCard(rows, t.value, r => `data-act="page" data-kind="room" data-id="${r.k}"`, true);
-  } else if (mode === "stores") {
-    const per = byKey(S.items, i => i.store_id && storeById(i.store_id) ? i.store_id : "none");
-    const rows = [...per.entries()].map(([k, v]) => { const s = storeById(k); return { k, v, name: s ? s.name : "Sem loja", icon: s ? (s.kind === "online" ? "globe" : "store") : "box" }; }).sort((a,b) => b.v.value - a.v.value);
-    inner = barsCard(rows, t.value, r => `data-act="page" data-kind="store" data-id="${r.k}"`, true);
+  } else if (mode === "months") {
+    /* quanto foi gasto em cada mês (pela data da compra), do mais recente para o mais antigo */
+    const MN = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+    const per = byKey(S.items, i => i.purchased_on ? String(i.purchased_on).slice(0, 7) : "none");
+    const rows = [...per.entries()].map(([k, v]) => ({ k, v, name: k === "none" ? "Sem data" : MN[+k.slice(5, 7) - 1] + " de " + k.slice(0, 4), icon: "calendar" })).sort((a,b) => a.k === "none" ? 1 : b.k === "none" ? -1 : b.k.localeCompare(a.k));
+    inner = barsCard(rows, t.value, () => `data-act="tab" data-tab="compras"`, true);
   }
   return `<div class="page-t"><h2>Painel</h2></div>
   <div class="dash-top">
@@ -2782,10 +2797,11 @@ function storesList(){
 function storesListHtml(list){
   const q = String(S.sq || "").trim().toLowerCase();
   const show = (list || storesList()).filter(({s}) => !q || [s.name, s.location].join(" ").toLowerCase().includes(q));
+  const all = list || storesList(), tot = totals(S.items).value, mx = Math.max(0, ...all.map(x => x.v.value));
   return `<div class="card group two flat">${show.map(({s, v}) => `<button class="it" data-act="store" data-id="${s.id}">
       <span class="store-ic">${ic(s.kind === "online" ? "globe" : "store")}</span>
-      <span class="mid"><div class="nm">${esc(s.name)}</div><div class="sub">${esc([buysTxt(v.count), s.kind === "online" ? "Online" : s.location].filter(Boolean).join(" · "))}</div></span>
-      <span class="val"><b>${money(v.value)}</b></span><span class="chev">${ic("right")}</span></button>`).join("")}
+      <span class="mid"><div class="nm">${esc(s.name)}</div><div class="sub">${esc([buysTxt(v.count), s.kind === "online" ? "Online" : s.location].filter(Boolean).join(" · "))}</div><div class="st-tr"><i style="width:${mx ? (v.value / mx * 100).toFixed(1) : 0}%"></i></div></span>
+      <span class="val"><b>${money(v.value)}</b><small class="st-pc">${tot ? Math.round(v.value / tot * 100) : 0}% do total</small></span><span class="chev">${ic("right")}</span></button>`).join("")}
     ${canEdit() && !q ? `<button class="it add-row" data-act="addStore"><span class="store-ic">${ic("plus")}</span><span class="mid"><div class="nm">Nova loja</div></span></button>` : ""}</div>
     ${!show.length ? emptyBox({ slim:true, text:"Nenhuma loja encontrada." }) : ""}`;
 }
@@ -3568,7 +3584,7 @@ const ACT = {
   editStore: d => { const st = storeById(d.id); if (st) storeForm(st); },
   fRoom: d => { fxDirFrom($$(".rchips [data-act=fRoom]"), d.id, "data-id"); S.filter.room = d.id; S.pg = 0; const el = $("#items-list"); if (el) { $$(".chips [data-act=fRoom]").forEach(c => { c.classList.toggle("on", c.dataset.id === d.id); c.setAttribute("aria-pressed", c.dataset.id === d.id); }); relist(); } else render(); },
   fStore: d => { S.filter.store = d.id || null; if (d.go) { S.filter.room = "all"; S.filter.q = ""; S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "fwd"; } render(); if (!d.go) keepInView(".filters"); },
-  dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "stores" ? 1 : -1; S.dash = d.mode; segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
+  dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "months" ? 1 : -1; S.dash = d.mode; segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
   sort: d => { fxDirFrom($$("[data-act=sort]"), d.v, "data-v"); S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
   pg: d => { fxDir = (+d.p || 0) >= S.pg ? 1 : -1; S.pg = Math.max(0, +d.p || 0); relist(); keepInView("#items-list"); },
   toWish: () => { S.list = "wish"; lsSet("nl.list", S.list); S.pg = 0; ACT.tab({ tab:"compras" }); },
@@ -3734,6 +3750,44 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".it.wish, .wc")) { e.preventDefault(); e.target.click(); } });
 
+})();
+</script>
+<script>
+/* rolagem estilo Mac no computador: no começo e no fim da tela ela estica um pouco e volta,
+   e a roda do mouse (que anda em degraus) desliza em vez de pular. No celular fica a rolagem do próprio aparelho. */
+(function(){
+var MOVE="main.view";
+function scroller(t){
+ for(var e=t;e&&e!==document.body&&e!==document.documentElement;e=e.parentElement){
+  if(e.nodeType!==1)continue;var s=getComputedStyle(e);
+  if(/(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+2)return e;
+ }
+ var b=document.body;if(b&&/(auto|scroll)/.test(getComputedStyle(b).overflowY)&&b.scrollHeight>b.clientHeight+2)return b;
+ return document.scrollingElement;
+}
+var off=0,tm=null,tgt=null,raf=null,mv=null;
+function setOff(v){off=v;if(mv)mv.style.translate=v?("0 "+v.toFixed(1)+"px"):"";}
+function rel(){if(!mv)return;var m=mv;m.style.transition="translate .6s cubic-bezier(.22,1.35,.36,1)";setOff(0);setTimeout(function(){m.style.transition="";},620);}
+window.addEventListener("wheel",function(e){
+ if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+ if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ var sc=scroller(e.target);if(!sc)return;
+ var page=sc===document.scrollingElement||sc===document.body;
+ var max=sc.scrollHeight-sc.clientHeight,top=sc.scrollTop<=0,bot=sc.scrollTop>=max-1;
+ if((top&&e.deltaY<0)||(bot&&e.deltaY>0)||off){
+  if(!off)mv=page?(document.querySelector(MOVE)||document.body):sc;
+  e.preventDefault();mv.style.transition="";
+  var lim=120,dir=e.deltaY<0?1:-1;
+  setOff(Math.max(-lim,Math.min(lim,off+dir*Math.min(60,Math.abs(e.deltaY))*.4*(1-Math.abs(off)/lim))));
+  clearTimeout(tm);tm=setTimeout(rel,120);return;
+ }
+ if(e.deltaMode===1||(Math.abs(e.deltaY)>=50&&Number.isInteger(e.deltaY))){
+  e.preventDefault();var d=e.deltaMode===1?e.deltaY*40:e.deltaY;
+  if(raf&&tgt!=null&&sc!==raf.sc){cancelAnimationFrame(raf.id);raf=null;tgt=null;}
+  tgt=Math.max(0,Math.min(max,(tgt==null?sc.scrollTop:tgt)+d*1.1));
+  if(!raf){raf={sc:sc,id:0};var step=function(){var dd=tgt-sc.scrollTop;if(Math.abs(dd)<.8){sc.scrollTop=tgt;raf=null;tgt=null;return;}sc.scrollTop+=dd*.15;raf.id=requestAnimationFrame(step);};raf.id=requestAnimationFrame(step);}
+ }
+},{passive:false,capture:true});
 })();
 </script>
 </body>
