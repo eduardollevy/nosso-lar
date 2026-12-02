@@ -1,5 +1,5 @@
 /* Nosso Lar: guarda uma cópia do app no aparelho para abrir e consultar sem internet */
-const VERSION = "nossolar-v9";
+const VERSION = "nossolar-v10";
 const CACHE_PG = VERSION;
 const PHOTOS = "nossolar-fotos-v1"; // fotos já vistas (fica entre versões)
 const PHOTOS_MAX = 1500;
