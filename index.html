@@ -1000,7 +1000,7 @@ button.cap{cursor:pointer}
 :root[data-style] .dash-body .card.bars{margin-top:0}
 /* compras: cômodos em cápsulas e cartões sem borda */
 .rchips{margin-top:0}
-.fchips{margin-top:16px;margin-bottom:4px}
+.m-body{margin-top:var(--sp-lg)}
 @media (min-width:900px){.filters .rchips{flex:1}}
 :root[data-style] .pc{border:0;background:transparent;padding:0;box-shadow:none}
 :root[data-style] .pc-ph{border-radius:16px}
@@ -1591,7 +1591,7 @@ const S = {
   user:null, projects:[], project:null, role:null,
   rooms:[], stores:[], items:[], wish:[], members:[], people:null, photos:{}, hasPlanned:false, hasFav:false, hasMulti:false, list: lsGet("nl.list", "bought"),
   tab: "casa" /* o app sempre abre na Casa */, roomId:null, pages:[],
-  filter:{ room:"all", store:null, month:null, q:"", fav:false }, dash:"rooms", sort: lsGet("nl.sort", "recent"),
+  filter:{ room:"all", store:null, q:"", fav:false }, dash:"rooms", sort: lsGet("nl.sort", "recent"),
   pg:0, wroom:null,
   channel:null, nav:"", recovery:RECOVERY_AT_LOAD, booting:true
 };
@@ -1997,7 +1997,7 @@ async function openProject(id, silent=false){
   S.project = S.projects.find(p => p.id === id) || null;
   if (!S.project) return render();
   lsSet("nl.project", id);
-  S.roomId = null; S.pages = []; S.filter = { room:"all", store:null, month:null, q:"", fav:false };
+  S.roomId = null; S.pages = []; S.filter = { room:"all", store:null, q:"", fav:false };
   S.photos = {}; S.photosAt = 0;
   await loadProjectData();
   if (!NET.offline) subscribe();
@@ -2383,7 +2383,7 @@ function openPage(kind, id){
 }
 function viewPage(){
   const pg = S.pages[S.pages.length - 1];
-  const html = pg.kind === "room" ? viewRoom(pg.id) : pg.kind === "store" ? viewStore(pg.id) : "";
+  const html = pg.kind === "room" ? viewRoom(pg.id) : pg.kind === "store" ? viewStore(pg.id) : pg.kind === "month" ? viewMonth(pg.id) : "";
   if (html) return html;
   S.pages.pop(); return S.pages.length ? viewPage() : tabBody(); /* o registro foi excluído: volta um nível */
 }
@@ -2426,6 +2426,18 @@ function wishSection(wl, addAttrs){
   return `<div class="section-t wish-h"><h3>${ic("bookmark")} Quero comprar</h3>${wl.length ? `<span class="muted">${qtyTxt(wl.length)}</span>` : ""}</div>
     ${wl.length ? `<div class="card group">${wl.map(wishRow).join("")}</div>` : ""}
     ${canEdit() && addAttrs ? `<button class="wish-add" data-act="addItem" ${addAttrs} data-planned="1">${ic("plus")} Adicionar à lista</button>` : ""}`;
+}
+function monthKey(i){ return i.purchased_on ? String(i.purchased_on).slice(0, 7) : "none"; }
+function monthName(k){
+  const MN = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+  return k === "none" ? "Sem data" : MN[+k.slice(5, 7) - 1] + " de " + k.slice(0, 4);
+}
+/* tela de um mês: só as compras feitas naquele mês */
+function viewMonth(k){
+  const list = S.items.filter(i => monthKey(i) === k), t = totals(list);
+  if (!list.length) return "";
+  return pageHead("calendar", monthName(k), pageSub(t, 0), "", money(t.value))
+    + `<div id="rl-body" class="m-body">${groupedList(list)}</div>`;
 }
 function viewStore(id){
   const none = id === "none";
@@ -2649,7 +2661,6 @@ function filteredItems(src, noRoom){
     if (!noRoom && f.room === "none" && i.room_id && roomById(i.room_id)) return false;
     if (!noRoom && f.room !== "all" && f.room !== "none" && i.room_id !== f.room) return false;
     if (f.store && i.store_id !== f.store) return false;
-    if (f.month && (i.purchased_on ? String(i.purchased_on).slice(0, 7) : "none") !== f.month) return false;
     if (q) { const s = storeById(i.store_id), r = roomById(i.room_id); if (![i.name, i.notes, s?.name, r?.name].join(" ").toLowerCase().includes(q)) return false; }
     return true;
   });
@@ -2744,7 +2755,7 @@ function viewItems(){
         ${S.rooms.map(r => `<button class="chip ${f.room===r.id?"on":""}" data-act="fRoom" data-id="${r.id}" aria-pressed="${f.room===r.id}">${ic(r.icon)}${esc(r.name)}</button>`).join("")}
         ${hasNone || f.room === "none" ? `<button class="chip ${f.room==="none"?"on":""}" data-act="fRoom" data-id="none" aria-pressed="${f.room==="none"}">${ic("box")}Sem cômodo</button>` : ""}
       </div>`}</div>
-    ${st || (f.month && S.list !== "wish") ? `<div class="chips fchips">${st ? `<button class="chip on" data-act="fStore" data-id="" aria-label="Tirar filtro da loja ${esc(st.name)}">${ic("store")}${esc(st.name)} ${ic("x")}</button>` : ""}${f.month && S.list !== "wish" ? `<button class="chip on" data-act="fMonth" data-id="" aria-label="Tirar filtro do mês ${esc(monthName(f.month))}">${ic("calendar")}${esc(monthName(f.month))} ${ic("x")}</button>` : ""}</div>` : ""}
+    ${st ? `<div class="chips mt-sm"><button class="chip on" data-act="fStore" data-id="" aria-label="Tirar filtro da loja ${esc(st.name)}">${ic("store")}${esc(st.name)} ${ic("x")}</button></div>` : ""}
     <div id="items-list">${itemsListHtml()}</div></div>`;
 }
 
@@ -2765,7 +2776,7 @@ function viewDash(){
     /* quanto foi gasto em cada mês (pela data da compra), do mais recente para o mais antigo */
     const per = byKey(S.items, i => i.purchased_on ? String(i.purchased_on).slice(0, 7) : "none");
     const rows = [...per.entries()].map(([k, v]) => ({ k, v, name: monthName(k), icon: "calendar" })).sort((a,b) => a.k === "none" ? 1 : b.k === "none" ? -1 : b.k.localeCompare(a.k));
-    inner = barsCard(rows, t.value, r => `data-act="fMonth" data-id="${r.k}" data-go="1"`, true);
+    inner = barsCard(rows, t.value, r => `data-act="page" data-kind="month" data-id="${r.k}"`, true);
   }
   return `<div class="page-t"><h2>Painel</h2></div>
   <div class="dash-top">
@@ -2774,10 +2785,6 @@ function viewDash(){
     <div class="card kpi"><span class="k-ic">${ic("box")}</span><div class="label">Itens</div><div class="v">${(+t.qty).toLocaleString("pt-BR")}</div></div>
     <div class="card kpi"><span class="k-ic">${ic("chart")}</span><div class="label" title="Média por compra">Média</div><div class="v" title="${money(t.count ? t.value / t.count : 0)}">${moneyShort(t.count ? t.value / t.count : 0)}</div></div>
   </div>${seg}<div class="dash-body" id="dash-body">${inner}</div>`;
-}
-function monthName(k){
-  const MN = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
-  return k === "none" ? "Sem data" : MN[+k.slice(5, 7) - 1] + " de " + k.slice(0, 4);
 }
 function barsCard(rows, total, attrs, two){
   const mx = Math.max(...rows.map(r => r.v.value), 1);
@@ -3582,7 +3589,7 @@ const ACT = {
   buy: d => { const it = S.wish.find(i => i.id === d.id); if (it) itemForm(it, { buy:true }); },
   fav: d => toggleFav(S.wish.find(i => i.id === d.id)),
   fFav: (d, b) => { S.filter.fav = !S.filter.fav; S.pg = 0; if (b) { b.classList.toggle("on", S.filter.fav); b.setAttribute("aria-pressed", S.filter.fav); } const el = $("#items-list"); if (el) el.innerHTML = itemsListHtml(); else render(); keepInView(".filters"); },
-  list: d => { if (S.list === d.mode) return; fxDir = d.mode === "wish" ? 1 : -1; S.list = d.mode; S.pg = 0; lsSet("nl.list", S.list); S.filter.store = null; S.filter.month = null; segOn($("#list-seg"), "data-mode", d.mode); swapParts("list-area"); syncAddBtns(); keepInView("#list-seg"); },
+  list: d => { if (S.list === d.mode) return; fxDir = d.mode === "wish" ? 1 : -1; S.list = d.mode; S.pg = 0; lsSet("nl.list", S.list); S.filter.store = null; segOn($("#list-seg"), "data-mode", d.mode); swapParts("list-area"); syncAddBtns(); keepInView("#list-seg"); },
   item: d => itemDetail(d.id),
   addRoom: () => roomForm(null),
   editRoom: d => roomForm(roomById(d.id)),
@@ -3590,7 +3597,6 @@ const ACT = {
   store: d => openPage("store", d.id),
   editStore: d => { const st = storeById(d.id); if (st) storeForm(st); },
   fRoom: d => { fxDirFrom($$(".rchips [data-act=fRoom]"), d.id, "data-id"); S.filter.room = d.id; S.pg = 0; const el = $("#items-list"); if (el) { $$(".chips [data-act=fRoom]").forEach(c => { c.classList.toggle("on", c.dataset.id === d.id); c.setAttribute("aria-pressed", c.dataset.id === d.id); }); relist(); } else render(); },
-  fMonth: d => { S.filter.month = d.id || null; S.pg = 0; if (d.go) { S.filter.room = "all"; S.filter.store = null; S.filter.q = ""; S.list = "bought"; lsSet("nl.list", S.list); S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "fwd"; } render(); if (!d.go) keepInView(".filters"); },
   fStore: d => { S.filter.store = d.id || null; if (d.go) { S.filter.room = "all"; S.filter.q = ""; S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "fwd"; } render(); if (!d.go) keepInView(".filters"); },
   dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "months" ? 1 : -1; S.dash = d.mode; segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
   sort: d => { fxDirFrom($$("[data-act=sort]"), d.v, "data-v"); S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
