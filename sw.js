@@ -1,8 +1,8 @@
 /* Nosso Lar: guarda uma cópia do app no aparelho para abrir e consultar sem internet */
-const VERSION = "nossolar-v8";
+const VERSION = "nossolar-v9";
 const CACHE_PG = VERSION;
 const PHOTOS = "nossolar-fotos-v1"; // fotos já vistas (fica entre versões)
-const PHOTOS_MAX = 400;
+const PHOTOS_MAX = 1500;
 const SHELL = ["./", "./index.html", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-rounded-192.png", "./icons/icon-rounded-512.png",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js",
   "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"];
@@ -15,6 +15,20 @@ self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("nossolar-") && k !== VERSION && k !== PHOTOS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+// a foto é buscada em modo cors para guardar o arquivo de verdade: a cópia "opaca" (como o navegador guarda
+// uma imagem comum) ocupa muito mais espaço no aparelho e fazia parte das fotos não caber e não ficar salva
+async function baixaFoto(url, key){
+  const r = await fetch(url, { mode: "cors", credentials: "omit" });
+  if (r && r.ok) { const c = await caches.open(PHOTOS); await c.put(key, r.clone()); await trimPhotos(); }
+  return r;
+}
+async function foto(e, key){
+  const c = await caches.open(PHOTOS), hit = await c.match(key);
+  if (hit && hit.type !== "opaque") return hit;
+  if (hit) { e.waitUntil(baixaFoto(e.request.url, key).catch(() => null)); return hit; } // cópia antiga: mostra na hora e troca por trás
+  try { const r = await baixaFoto(e.request.url, key); if (r && r.ok) return r; } catch { }
+  try { return await fetch(e.request); } catch { return Response.error(); }
+}
 async function trimPhotos(){
   const c = await caches.open(PHOTOS), ks = await c.keys();
   for (let i = 0; i < ks.length - PHOTOS_MAX; i++) await c.delete(ks[i]);
@@ -81,9 +95,7 @@ self.addEventListener("fetch", e => {
   // fotos do Storage (links assinados): o código do link muda a cada carregamento,
   // então a cópia é guardada pelo caminho da foto, sem o código
   if (url.pathname.includes("/storage/v1/object/sign/")) {
-    const key = url.origin + url.pathname;
-    e.respondWith(caches.open(PHOTOS).then(c => c.match(key).then(hit => hit ||
-      fetch(req).then(r => { if (r && (r.ok || r.type === "opaque")) { c.put(key, r.clone()).then(trimPhotos); } return r; }))));
+    e.respondWith(foto(e, url.origin + url.pathname));
     return;
   }
   if (url.hostname.endsWith("supabase.co")) return; // dados e login: sempre direto na internet
