@@ -2280,7 +2280,12 @@ function softIn(root){
    A deslizar para o lado do filtro escolhido · B dissolver · C reorganizar (cada item vai para o novo lugar)
    D cascata suave · E aproximar */
 const FX_NAMES = { A:"Deslizar", B:"Dissolver", C:"Reorganizar", D:"Cascata", E:"Aproximar" };
-const fxMode = () => "C"; /* escolhida: Reorganizar */
+/* animação de troca: "C" reorganiza (ordenar: os mesmos itens mudam de lugar);
+   "D" cascata (filtrar: outro conjunto de itens sobe um depois do outro);
+   "A" desliza para o lado (abas e páginas, no sentido do toque) */
+let fxNext = null;
+const fxMode = () => fxNext || "C";
+function fxUse(m){ fxNext = m; setTimeout(() => { fxNext = null; }, 0); }
 let fxDir = 1;
 function fxDirFrom(btns, val, attr){ const arr = [...btns], a = arr.findIndex(b => b.classList.contains("on")), n = arr.findIndex(b => b.getAttribute(attr) === val); fxDir = n >= a ? 1 : -1; }
 const fxKey = el => el.dataset.id || el.dataset.k || el.getAttribute("data-mode") || "";
@@ -3600,21 +3605,21 @@ const ACT = {
   buy: d => { const it = S.wish.find(i => i.id === d.id); if (it) itemForm(it, { buy:true }); },
   fav: d => toggleFav(S.wish.find(i => i.id === d.id)),
   fFav: (d, b) => { S.filter.fav = !S.filter.fav; S.pg = 0; if (b) { b.classList.toggle("on", S.filter.fav); b.setAttribute("aria-pressed", S.filter.fav); } const el = $("#items-list"); if (el) el.innerHTML = itemsListHtml(); else render(); keepInView(".filters"); },
-  list: d => { if (S.list === d.mode) return; fxDir = d.mode === "wish" ? 1 : -1; S.list = d.mode; S.pg = 0; lsSet("nl.list", S.list); S.filter.store = null; segOn($("#list-seg"), "data-mode", d.mode); swapParts("list-area"); syncAddBtns(); keepInView("#list-seg"); },
+  list: d => { if (S.list === d.mode) return; fxDir = d.mode === "wish" ? 1 : -1; S.list = d.mode; S.pg = 0; lsSet("nl.list", S.list); S.filter.store = null; fxUse("A"); segOn($("#list-seg"), "data-mode", d.mode); swapParts("list-area"); syncAddBtns(); keepInView("#list-seg"); },
   item: d => itemDetail(d.id),
   addRoom: () => roomForm(null),
   editRoom: d => roomForm(roomById(d.id)),
   addStore: () => storeForm(null),
   store: d => openPage("store", d.id),
   editStore: d => { const st = storeById(d.id); if (st) storeForm(st); },
-  fRoom: d => { fxDirFrom($$(".rchips [data-act=fRoom]"), d.id, "data-id"); S.filter.room = d.id; S.pg = 0; const el = $("#items-list"); if (el) { $$(".chips [data-act=fRoom]").forEach(c => { c.classList.toggle("on", c.dataset.id === d.id); c.setAttribute("aria-pressed", c.dataset.id === d.id); }); relist(); } else render(); },
+  fRoom: d => { fxDirFrom($$(".rchips [data-act=fRoom]"), d.id, "data-id"); fxUse("D"); S.filter.room = d.id; S.pg = 0; const el = $("#items-list"); if (el) { $$(".chips [data-act=fRoom]").forEach(c => { c.classList.toggle("on", c.dataset.id === d.id); c.setAttribute("aria-pressed", c.dataset.id === d.id); }); relist(); } else render(); },
   fStore: d => { S.filter.store = d.id || null; if (d.go) { S.filter.room = "all"; S.filter.q = ""; S.tab = "compras"; lsSet("nl.tab", S.tab); S.nav = "fwd"; } render(); if (!d.go) keepInView(".filters"); },
-  dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "months" ? 1 : -1; S.dash = d.mode; segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
+  dash: d => { if (S.dash === d.mode) return; fxDir = d.mode === "months" ? 1 : -1; S.dash = d.mode; fxUse("A"); segOn($("#dash-seg"), "data-mode", d.mode); swapParts("dash-body"); keepInView("#dash-seg"); },
   sort: d => { fxDirFrom($$("[data-act=sort]"), d.v, "data-v"); S.sort = d.v; lsSet("nl.sort", S.sort); S.pg = 0; relist(); },
-  pg: d => { fxDir = (+d.p || 0) >= S.pg ? 1 : -1; S.pg = Math.max(0, +d.p || 0); relist(); keepInView("#items-list"); },
+  pg: d => { fxDir = (+d.p || 0) >= S.pg ? 1 : -1; fxUse("A"); S.pg = Math.max(0, +d.p || 0); relist(); keepInView("#items-list"); },
   toWish: () => { S.list = "wish"; lsSet("nl.list", S.list); S.pg = 0; ACT.tab({ tab:"compras" }); },
-  rlist: d => { if (S.rlist === d.v) return; fxDir = d.v === "wish" ? 1 : -1; S.rlist = d.v; segOn($(".rseg"), "data-v", d.v); swapParts("rl-body"); },
-  wtab: d => { fxDirFrom($$(".wtabs [data-act=wtab]"), d.k || "", "data-k"); S.wroom = d.k || null; S.pg = 0; relist(); },
+  rlist: d => { if (S.rlist === d.v) return; fxDir = d.v === "wish" ? 1 : -1; S.rlist = d.v; fxUse("A"); segOn($(".rseg"), "data-v", d.v); swapParts("rl-body"); },
+  wtab: d => { fxDirFrom($$(".wtabs [data-act=wtab]"), d.k || "", "data-k"); fxUse("D"); S.wroom = d.k || null; S.pg = 0; relist(); },
   clearSearch: (d, b) => { const i = b.closest(".search")?.querySelector("input"); if (!i) return; i.value = ""; i.dispatchEvent(new Event("input", { bubbles:true })); i.focus(); },
   projects: () => projectsSheet(),
   share: () => shareSheet(),
