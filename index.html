@@ -2293,7 +2293,7 @@ function fxSwap(el, apply){
   if (!el) return;
   const reduce = !document.documentElement.hasAttribute("data-style") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduce) { apply(); return; }
-  const mode = fxMode(), dir = fxDir, tk = (el._fx = (el._fx || 0) + 1);
+  let mode = fxMode(); const dir = fxDir, tk = (el._fx = (el._fx || 0) + 1);
   /* limpa uma animação anterior que ainda não terminou */
   $$(".fx-ghost", el).forEach(g => g.remove()); el.style.height = ""; el.style.overflow = "";
   const oldH = el.offsetHeight;
@@ -2320,7 +2320,12 @@ function fxSwap(el, apply){
   const ghost = document.createElement("div"); ghost.className = "fx-ghost"; ghost.innerHTML = el.innerHTML;
   $$("[id]", ghost).forEach(n => n.removeAttribute("id"));
   Object.assign(ghost.style, { position:"absolute", left:0, top:0, width:"100%", pointerEvents:"none" });
+  /* o que continua no mesmo lugar não pisca: fica parado, sem sair nem entrar de novo */
+  const ITEMS = ".pgrid>*,.wgrid>*,.w-sec,.card.group>*,.bars>*,.pager";
+  const before = new Map(); $$(ITEMS, el).forEach(n => { const k = fxKey(n); if (k) before.set(k, n.getBoundingClientRect()); });
   apply();
+  const still = new Set(); $$(ITEMS, el).forEach(n => { const k = fxKey(n), r0 = k && before.get(k); if (!r0) return; const r1 = n.getBoundingClientRect(); if (Math.abs(r0.left - r1.left) < 2 && Math.abs(r0.top - r1.top) < 2 && Math.abs(r0.width - r1.width) < 2) still.add(k); });
+  if (still.size) { mode = "D"; $$(ITEMS, ghost).forEach(n => { if (still.has(fxKey(n))) n.style.visibility = "hidden"; }); }
   el.classList.add("fx-run"); el.style.position = "relative"; if (mode === "A") el.style.overflow = "clip";
   el.appendChild(ghost);
   const kids = [...el.children].filter(c => c !== ghost);
@@ -2334,7 +2339,7 @@ function fxSwap(el, apply){
   const tOut = { A:300, B:220, D:140, E:220 }[mode], tIn = { A:420, B:320, E:380 }[mode];
   ghost.animate(OUT, { duration:tOut, easing: mode === "A" ? "cubic-bezier(.4,0,.2,1)" : "ease-out", fill:"forwards" });
   if (mode === "D") {
-    const items = $$(".pgrid>*,.wgrid>*,.w-sec,.card.group>*,.bars>*,.pager", el).filter(n => !n.closest(".fx-ghost"));
+    const items = $$(ITEMS, el).filter(n => !n.closest(".fx-ghost") && !still.has(fxKey(n)));
     items.slice(0, 14).forEach((n, i) => n.animate([{ opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"none" }], { duration:380, delay:90 + i * 30, easing:"cubic-bezier(.16,1,.3,1)", fill:"backwards" }));
   } else kids.forEach(k => k.animate(IN, { duration:tIn, delay: mode === "B" ? 60 : 0, easing: mode === "A" ? "cubic-bezier(.16,1,.3,1)" : "cubic-bezier(.2,.9,.3,1)", fill:"backwards" }));
   growH(420); done(Math.max(tOut, (tIn || 0) + 60, 520));
