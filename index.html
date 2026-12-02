@@ -237,6 +237,18 @@ input[type=date].input{display:flex;align-items:center;line-height:var(--h-ctl);
 }
 .avatar{width:40px;height:40px;border-radius:50%;background:var(--brand);color:var(--brandInk);display:grid;place-items:center;font-weight:700;font-size:15px;flex:none;transition:transform .15s}
 .avatar:active{transform:scale(.92)}
+.avatar{overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.pf-top{display:flex;flex-direction:column;align-items:center;gap:8px;margin:2px 0 18px}
+.pf-av{position:relative;border-radius:50%;background:none;border:0;padding:0;transition:transform .22s cubic-bezier(.34,1.56,.64,1)}
+.pf-av:active{transform:scale(.95)}
+.pf-av .avatar.xl{margin-bottom:0}
+.pf-cam{position:absolute;right:-2px;bottom:0;width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--brandInk);display:grid;place-items:center;box-shadow:0 0 0 3px var(--sheet,var(--bg))}
+.pf-cam .i{width:17px;height:17px}
+.pf-rm{font-size:13px;font-weight:600;color:var(--muted);background:none;border:0;padding:4px 10px}
+.pwf{position:relative}
+.pwf .input{padding-right:52px}
+.pwf .pw-eye{position:absolute;right:2px;bottom:8px;background:none;border:0;box-shadow:none}
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--soft);color:var(--ink2)}
 .badge svg{width:13px;height:13px}
 .badge.owner{background:color-mix(in srgb,var(--brand) 16%,transparent);color:var(--brand)}
@@ -1571,6 +1583,9 @@ const canEdit = () => S.role === "owner" || S.role === "editor";
 const isOwner = () => S.role === "owner";
 const myEmail = () => String(S.user?.email || "").toLowerCase();
 const myName = () => (S.user?.user_metadata?.nome || "").trim() || myEmail().split("@")[0];
+/* foto de perfil: fica no Storage (na pasta do projeto) e o caminho fica guardado na conta */
+const myPhotoPath = () => S.user?.user_metadata?.foto || "";
+const myAvatar = () => { const u = S.photos[myPhotoPath()]; return u ? `<img src="${esc(u)}" alt="">` : esc(initials(myName())); };
 const roomById = id => S.rooms.find(r => r.id === id);
 const storeById = id => S.stores.find(s => s.id === id);
 /* compras feitas (S.items) e lista de quero comprar (S.wish) */
@@ -2014,12 +2029,13 @@ async function loadProjectData(){
   await refreshPhotos();
   saveSnapshot(); saveUserCache();
   restorePendingPhotos();
+  warmPhotos();
 }
 async function refreshPhotos(){
   if (!sb || NET.offline) return;
   // links das fotos valem 12 h: depois de 6 h gera todos de novo
   if (!S.photosAt || Date.now() - S.photosAt > 6 * 3600 * 1000) { Object.keys(S.photos).forEach(k => { if (/^https?:/.test(S.photos[k])) delete S.photos[k]; }); S.photosAt = 0; }
-  const need = [...new Set(allItems().flatMap(itemPhotos).filter(p => p && !S.photos[p]))];
+  const need = [...new Set(allItems().flatMap(itemPhotos).concat(myPhotoPath()).filter(p => p && !S.photos[p]))];
   if (!need.length) { if (!S.photosAt) S.photosAt = Date.now(); return; }
   try {
     const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(need, 60 * 60 * 12);
@@ -2027,6 +2043,25 @@ async function refreshPhotos(){
     (data || []).forEach(d => { if (d.signedUrl && d.path) S.photos[d.path] = d.signedUrl; });
     if (!S.photosAt) S.photosAt = Date.now();
   } catch (e) { console.warn(e); if (isNetErr(e)) setOffline(true); }
+}
+/* guarda no aparelho todas as fotos do projeto (não só as que já apareceram na tela),
+   para abrir sem internet com todas as imagens. Roda por trás, poucas de cada vez */
+const PHOTO_CACHE = "nossolar-fotos-v1";
+let warming = false;
+async function warmPhotos(){
+  if (warming || NET.offline || navigator.onLine === false || !("caches" in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  warming = true;
+  try {
+    await new Promise(r => setTimeout(r, 1500)); /* deixa a tela terminar de abrir primeiro */
+    const c = await caches.open(PHOTO_CACHE);
+    const urls = Object.values(S.photos).filter(u => /^https?:/.test(u));
+    const falta = [];
+    for (const u of urls) { const x = new URL(u), hit = await c.match(x.origin + x.pathname); if (!hit || hit.type === "opaque") falta.push(u); }
+    let k = 0;
+    const run = async () => { while (k < falta.length && !NET.offline && navigator.onLine !== false) { const u = falta[k++]; try { await fetch(u, { mode:"cors", credentials:"omit" }); } catch {} } };
+    await Promise.all([run(), run(), run()]);
+  } catch (e) { console.warn(e); }
+  finally { warming = false; }
 }
 let reloadT = null, lastScrollAt = 0;
 window.addEventListener("scroll", () => { lastScrollAt = Date.now(); }, { passive:true });
@@ -2470,7 +2505,7 @@ function header(){
     <div class="top-act">
       ${canEdit() ? `<button class="btn primary sm add-btn" data-act="addItem" ${addAttrsNow()}>${ic("plus")}<span>${addLabel()}</span></button>` : ""}
       <button class="iconbtn" data-act="share" aria-label="Compartilhar projeto" title="Compartilhar projeto">${ic("users")}</button>
-      <button class="avatar" data-act="menu" aria-label="Menu da conta" title="Menu da conta">${esc(initials(myName()))}</button>
+      <button class="avatar" data-act="menu" aria-label="Menu da conta" title="Menu da conta">${myAvatar()}</button>
     </div>
   </div></header>`;
 }
@@ -2487,7 +2522,7 @@ function placeTabPill(from){
 
 /* ---------- boas-vindas (sem projeto) ---------- */
 function viewWelcome(){
-  return `<header class="top"><div class="top-in"><div class="proj-btn"><div class="t"><div class="n">Nosso Lar</div><div class="s">Olá, ${esc(firstName(myName()))}</div></div></div><div class="top-act"><button class="avatar" data-act="menu" aria-label="Menu da conta" title="Menu da conta">${esc(initials(myName()))}</button></div></div></header>
+  return `<header class="top"><div class="top-in"><div class="proj-btn"><div class="t"><div class="n">Nosso Lar</div><div class="s">Olá, ${esc(firstName(myName()))}</div></div></div><div class="top-act"><button class="avatar" data-act="menu" aria-label="Menu da conta" title="Menu da conta">${myAvatar()}</button></div></div></header>
   <main class="view view-anim">${emptyBox({ mt:false, icon:"logo", title:"Nenhum projeto ainda",
     text:"Crie um projeto para o apartamento, escolha os cômodos e comece a registrar as compras. Projetos compartilhados com você aparecem aqui automaticamente.",
     action:`<button class="btn primary" data-act="newProject">${ic("plus")} Novo projeto</button><div class="mt-sm"><button class="btn soft sm" data-act="reloadProjects">Atualizar</button></div>` })}</main>`;
@@ -3348,7 +3383,7 @@ function menuSheet(){
   const th = lsGet("nl.theme", "system");
   const THEMES = [["system","Sistema","phone"],["light","Claro","sun"],["dark","Escuro","moon"]];
   openSheet(`<button class="iconbtn sheet-x" data-close aria-label="Fechar" title="Fechar">${ic("x")}</button>
-    <div class="me2"><span class="avatar xl">${esc(initials(myName()))}</span><b>${esc(myName())}</b><small>${esc(myEmail())}</small><button class="chip" data-m="name" data-net>${ic("edit")} Alterar meu nome</button></div>
+    <div class="me2"><span class="avatar xl">${myAvatar()}</span><b>${esc(myName())}</b><small>${esc(myEmail())}</small><button class="chip" data-m="name" data-net>${ic("edit")} Editar perfil</button></div>
     <div class="qtiles">
       <button class="qt" data-m="projects"><span class="qi">${ic("folder")}</span><b>Projetos</b><small>${plural(S.projects.length, "projeto", "projetos")}</small></button>
       ${S.project ? `<button class="qt" data-m="share" data-net><span class="qi">${ic("users")}</span><b>Compartilhar</b><small>${plural(peopleCount(), "pessoa", "pessoas")}</small></button>
@@ -3361,23 +3396,155 @@ function menuSheet(){
     $$("[data-m]", w).forEach(b => b.onclick = async () => {
       const m = b.dataset.m; closeSheet(w);
       if (m === "logout") return signOut();
-      setTimeout(() => ({ projects: projectsSheet, share: shareSheet, settings: projectSettings, name: nameForm })[m](), 150);
+      setTimeout(() => ({ projects: projectsSheet, share: shareSheet, settings: projectSettings, name: profileForm })[m](), 150);
     });
   });
 }
-function nameForm(){
+/* ===== foto de perfil: abre a foto escolhida numa tela para ajustar o enquadramento (mesmo jeito do FLUX)
+   e devolve a foto recortada em quadrado de 320 px (data URL) ou null se cancelar ===== */
+const PF_CROP_CSS = `.pfcrop{position:fixed;inset:0;z-index:9000;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 18px) 24px calc(env(safe-area-inset-bottom) + 18px);opacity:0;transition:opacity .3s}
+.pfcrop.on{opacity:1}.pfcrop.off{opacity:0;pointer-events:none}
+.pfcrop-h{font-size:17px;font-weight:700;margin:6px 0 18px}
+.pfcrop-st{position:relative;width:100%;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;display:grid;place-items:center;transform:scale(.94);transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+.pfcrop.on .pfcrop-st{transform:none}
+.pfcrop-st img{position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-select:none;pointer-events:none;transform-origin:50% 50%}
+.pfcrop-ring{position:relative;width:min(300px,78vw);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 9999px rgba(0,0,0,.62);pointer-events:none}
+.pfcrop-z{display:flex;align-items:center;gap:14px;width:min(320px,100%);margin-top:22px;font-size:20px;color:#9C9AA6}
+.pfcrop-z input{flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:linear-gradient(90deg,#fff var(--p,0%),#3a3a40 var(--p,0%));outline:none}
+.pfcrop-z input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.pfcrop-z input::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#fff}
+.pfcrop-t{font-size:13px;color:#9C9AA6;margin:14px 0 18px;text-align:center}
+.pfcrop-f{display:flex;gap:10px;width:min(360px,100%)}
+.pfcrop-f button{flex:1;height:52px;border-radius:999px;font-size:16px;font-weight:700;font-family:inherit;border:0;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.pfcrop-f button:active{transform:scale(.96)}
+.pfcrop-no{color:#fff;background:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.25)}.pfcrop-ok{background:#fff;color:#000}`;
+function pfPhotoFrom(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => { const img = new Image(); img.onload = () => pfCrop(img).then(res); img.onerror = rej; img.src = r.result; };
+    r.onerror = rej; r.readAsDataURL(file);
+  });
+}
+function pfCrop(img) {
+  if (!document.getElementById("pfcrop-css")) { const st = document.createElement("style"); st.id = "pfcrop-css"; st.textContent = PF_CROP_CSS; document.head.appendChild(st); }
+  return new Promise(res => {
+    const W = img.naturalWidth, H = img.naturalHeight, ZMAX = 4;
+    const ov = document.createElement("div"); ov.className = "pfcrop"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Ajustar foto");
+    ov.innerHTML = `<div class="pfcrop-h">Ajustar foto</div><div class="pfcrop-st"><img alt="" draggable="false"><i class="pfcrop-ring"></i></div>
+      <div class="pfcrop-z"><span aria-hidden="true">−</span><input type="range" min="1" max="${ZMAX}" step="0.01" value="1" aria-label="Zoom"><span aria-hidden="true">+</span></div>
+      <p class="pfcrop-t">Arraste para mover e use dois dedos para aproximar</p>
+      <div class="pfcrop-f"><button type="button" class="pfcrop-no">Cancelar</button><button type="button" class="pfcrop-ok">Usar foto</button></div>`;
+    document.body.appendChild(ov);
+    const q = s => ov.querySelector(s);
+    const st = q(".pfcrop-st"), im = q("img"), rg = q("input");
+    im.src = img.src;
+    let D = 0, s0 = 1, z = 1, x = 0, y = 0;
+    const clamp = () => { const s = s0 * z, mx = Math.max(0, (W * s - D) / 2), my = Math.max(0, (H * s - D) / 2); x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); };
+    const paint = anim => { clamp(); im.style.transition = anim ? "transform .35s cubic-bezier(.34,1.56,.64,1)" : "none"; im.style.width = W * s0 + "px"; im.style.height = H * s0 + "px"; im.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) scale(${z})`; rg.value = z; rg.style.setProperty("--p", ((z - 1) / (ZMAX - 1) * 100) + "%"); };
+    const fit = () => { D = q(".pfcrop-ring").offsetWidth; s0 = Math.max(D / W, D / H); paint(false); };
+    requestAnimationFrame(() => { fit(); ov.classList.add("on"); });
+    const onRs = () => fit(); addEventListener("resize", onRs);
+    const P = new Map(); let g = null, lastTap = 0;
+    const snap = () => { const pts = [...P.values()]; if (pts.length === 1) g = { k: 1, px: pts[0].x, py: pts[0].y, x, y }; else if (pts.length >= 2) { const [p, r] = pts; g = { k: 2, d: Math.hypot(p.x - r.x, p.y - r.y), z, x, y, cx: (p.x + r.x) / 2, cy: (p.y + r.y) / 2 }; } else g = null; };
+    st.addEventListener("pointerdown", e => { try { st.setPointerCapture(e.pointerId); } catch (_) { } P.set(e.pointerId, { x: e.clientX, y: e.clientY }); snap();
+      const now = performance.now(); if (P.size === 1 && now - lastTap < 300) { z = z > 1.05 ? 1 : 2; x = y = 0; paint(true); } lastTap = now; });
+    st.addEventListener("pointermove", e => { if (!P.has(e.pointerId) || !g) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pts = [...P.values()];
+      if (g.k === 1) { x = g.x + pts[0].x - g.px; y = g.y + pts[0].y - g.py; }
+      else if (pts.length >= 2) { const [p, r] = pts, nz = Math.max(1, Math.min(ZMAX, g.z * Math.hypot(p.x - r.x, p.y - r.y) / g.d)), k = nz / g.z;
+        z = nz; x = g.x * k + ((p.x + r.x) / 2 - g.cx); y = g.y * k + ((p.y + r.y) / 2 - g.cy); }
+      paint(false); });
+    const up = e => { P.delete(e.pointerId); snap(); };
+    st.addEventListener("pointerup", up); st.addEventListener("pointercancel", up);
+    st.addEventListener("wheel", e => { e.preventDefault(); const nz = Math.max(1, Math.min(ZMAX, z * Math.exp(-e.deltaY * .002))); x *= nz / z; y *= nz / z; z = nz; paint(false); }, { passive: false });
+    rg.addEventListener("input", () => { const nz = +rg.value; x *= nz / z; y *= nz / z; z = nz; paint(false); });
+    const close = v => { removeEventListener("resize", onRs); ov.classList.remove("on"); ov.classList.add("off"); setTimeout(() => ov.remove(), 320); res(v); };
+    q(".pfcrop-no").onclick = () => close(null);
+    q(".pfcrop-ok").onclick = () => {
+      const O = 320, c = document.createElement("canvas"); c.width = c.height = O; const s = s0 * z, size = D / s;
+      const cx = W / 2 - x / s, cy = H / 2 - y / s, ctx = c.getContext("2d");
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, O, O); ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size, 0, 0, O, O);
+      close(c.toDataURL("image/jpeg", .85));
+    };
+  });
+}
+function dataUrlToBlob(u){ const [h, b] = u.split(","), bin = atob(b), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type:(h.match(/:(.*?);/) || [])[1] || "image/jpeg" }); }
+function profileForm(){
   if (offlineBlock()) return;
-  openSheet(`<form id="nf" novalidate><div class="sheet-h"><h3>Alterar meu nome</h3><button type="button" class="iconbtn" data-close aria-label="Fechar" title="Fechar">${ic("x")}</button></div>
+  const top = () => `<button type="button" class="pf-av" data-pic aria-label="${myPhotoPath() ? "Trocar foto" : "Escolher foto"}" title="${myPhotoPath() ? "Trocar foto" : "Escolher foto"}"><span class="avatar xl">${myAvatar()}</span><span class="pf-cam" aria-hidden="true">${ic("camera")}</span></button>${myPhotoPath() ? `<button type="button" class="pf-rm" data-rmpic>Remover foto</button>` : ""}`;
+  openSheet(`<form id="pf" novalidate><div class="sheet-h"><h3>Meu perfil</h3><button type="button" class="iconbtn" data-close aria-label="Fechar" title="Fechar">${ic("x")}</button></div>
+    <div class="pf-top" id="pf-top">${top()}</div><input type="file" accept="image/*" hidden data-file>
     <label class="field"><span>Nome</span><input class="input" name="nome" value="${esc(S.user?.user_metadata?.nome || "")}" maxlength="40" autocomplete="name"></label>
-    <div class="sheet-actions"><button class="btn primary" type="submit" id="nfs">Salvar</button></div></form>`, w => {
-    const f = $("#nf", w);
-    f.addEventListener("submit", async e => {
-      e.preventDefault(); const nome = fmtName(f.nome.value); if (!nome) return toast("Informe seu nome", true);
-      const btn = $("#nfs", w); busy(btn, true);
-      const { data, error } = await sb.auth.updateUser({ data:{ nome } });
-      busy(btn, false); if (error) return toast(friendlyError(error), true);
+    <label class="field"><span>E-mail</span><input class="input" name="email" type="email" inputmode="email" autocapitalize="off" spellcheck="false" value="${esc(myEmail())}" autocomplete="email"></label>
+    <div class="sheet-actions"><button class="btn soft" type="button" data-pw>Alterar senha</button><button class="btn primary" type="submit" id="pfs">Salvar</button></div></form>`, w => {
+    const f = $("#pf", w), redrawTop = () => { $("#pf-top", w).innerHTML = top(); };
+    $("[data-pw]", w).onclick = () => { closeSheet(w); setTimeout(passwordForm, 150); };
+    w.addEventListener("click", async e => {
+      if (e.target.closest("[data-pic]")) { $("[data-file]", w).click(); return; }
+      if (!e.target.closest("[data-rmpic]") || offlineBlock()) return;
+      const old = myPhotoPath();
+      const { data, error } = await sb.auth.updateUser({ data:{ foto:null } });
+      if (error) return toast(friendlyError(error), true);
       if (data?.user) { S.user = data.user; saveUserCache(); }
-      closeSheet(w); toast("Nome atualizado"); render();
+      removePhotos([old]); redrawTop(); render(); toast("Foto removida");
+    });
+    $("[data-file]", w).addEventListener("change", async e => {
+      const file = e.target.files && e.target.files[0]; e.target.value = ""; if (!file) return;
+      if (offlineBlock()) return;
+      if (!S.project) return toast("Crie um projeto antes de colocar a foto", true);
+      let ph = null;
+      try { ph = await pfPhotoFrom(file); } catch (err) { console.warn(err); return toast("Não deu para abrir essa imagem. Tente outra", true); }
+      if (!ph) return;
+      const old = myPhotoPath(), path = `${S.project.id}/perfil-${S.user.id}-${Date.now()}.jpg`;
+      try {
+        const { error } = await sb.storage.from(BUCKET).upload(path, dataUrlToBlob(ph), { contentType:"image/jpeg", upsert:true, cacheControl:"3600" });
+        if (error) throw error;
+        const { data, error: e2 } = await sb.auth.updateUser({ data:{ foto:path } });
+        if (e2) { removePhotos([path]); throw e2; }
+        if (data?.user) S.user = data.user;
+        S.photos[path] = ph; saveUserCache(); saveSnapshot();
+        if (old && old !== path) removePhotos([old]);
+        redrawTop(); render(); toast("Foto salva");
+        refreshPhotos().then(() => { saveSnapshot(); warmPhotos(); });
+      } catch (err) { console.warn(err); toast(friendlyError(err), true); }
+    });
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); if (offlineBlock()) return;
+      const nome = fmtName(f.nome.value); if (!nome) return toast("Informe seu nome", true);
+      const email = f.email.value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Confira o e-mail", true);
+      const patch = {};
+      if (nome !== (S.user?.user_metadata?.nome || "")) patch.data = { nome };
+      if (email !== myEmail()) patch.email = email;
+      if (!patch.data && !patch.email) { closeSheet(w); return; }
+      const btn = $("#pfs", w); busy(btn, true);
+      const { data, error } = await sb.auth.updateUser(patch, patch.email ? { emailRedirectTo: location.href.split("#")[0] } : undefined);
+      busy(btn, false);
+      if (error) return toast(/already|registered|exists/i.test(String(error.message)) ? "Este e-mail já tem conta" : friendlyError(error), true);
+      if (data?.user) { S.user = data.user; saveUserCache(); }
+      closeSheet(w); render();
+      if (patch.email && String(data?.user?.email || "").toLowerCase() !== email) toast("Enviamos um link para " + email + ". O e-mail muda quando você abrir o link");
+      else toast("Perfil atualizado");
+    });
+  });
+}
+function passwordForm(){
+  if (offlineBlock()) return;
+  const pw = (n, l, ph) => `<label class="field pwf"><span>${l}</span><input class="input" name="${n}" type="password" autocomplete="new-password" placeholder="${ph}"><button type="button" class="iconbtn pw-eye" data-eye="${n}" aria-label="Mostrar senha" title="Mostrar senha">${ic("eye")}</button></label>`;
+  openSheet(`<form id="pwf" novalidate><div class="sheet-h"><h3>Alterar senha</h3><button type="button" class="iconbtn" data-close aria-label="Fechar" title="Fechar">${ic("x")}</button></div>
+    ${pw("p1", "Nova senha", "Mínimo de 6 caracteres")}${pw("p2", "Confirmar senha", "Repita a nova senha")}
+    <div class="sheet-actions"><button class="btn primary" type="submit" id="pws">Salvar</button></div></form>`, w => {
+    const f = $("#pwf", w);
+    w.addEventListener("click", e => { const b = e.target.closest("[data-eye]"); if (!b) return; const i = f[b.dataset.eye], show = i.type === "password"; i.type = show ? "text" : "password"; b.setAttribute("aria-label", show ? "Esconder senha" : "Mostrar senha"); b.style.color = show ? "var(--brand)" : ""; });
+    f.addEventListener("submit", async e => {
+      e.preventDefault(); if (offlineBlock()) return;
+      const a = f.p1.value, b = f.p2.value;
+      if (a.length < 6) return toast("A senha precisa ter pelo menos 6 caracteres", true);
+      if (a !== b) return toast("As senhas não são iguais", true);
+      const btn = $("#pws", w); busy(btn, true);
+      const { error } = await sb.auth.updateUser({ password:a });
+      busy(btn, false);
+      if (error) return toast(/same|different from the old/i.test(String(error.message)) ? "A nova senha precisa ser diferente da atual" : friendlyError(error), true);
+      closeSheet(w); toast("Senha alterada");
     });
   });
 }
