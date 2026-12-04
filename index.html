@@ -1727,7 +1727,7 @@ function showAuth(mode, keepMsg=""){
       if (mode === "login") {
         const { error } = await sb.auth.signInWithPassword({ email, password:pass }); if (error) throw error;
       } else if (mode === "signup") {
-        const { data, error } = await sb.auth.signUp({ email, password:pass, options:{ data:{ nome:fmtName($("#au-n").value) }, emailRedirectTo:baseUrl() } });
+        const { data, error } = await sb.auth.signUp({ email, password:pass, options:{ data:{ nome:fmtName($("#au-n").value) }, emailRedirectTo:new URL("confirmado.html", location.href.split("#")[0].split("?")[0]).href } });
         if (error) throw error;
         if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error("already registered");
         if (!data.session) { showAuth("login", "Conta criada. Confirme pelo link enviado para o seu e-mail e depois entre aqui."); return; }
@@ -3568,7 +3568,7 @@ function profileForm(){
       if (email !== myEmail()) patch.email = email;
       if (!patch.data && !patch.email) { closeSheet(w); return; }
       const btn = $("#pfs", w); busy(btn, true);
-      const { data, error } = await sb.auth.updateUser(patch, patch.email ? { emailRedirectTo: location.href.split("#")[0] } : undefined);
+      const { data, error } = await sb.auth.updateUser(patch, patch.email ? { emailRedirectTo: new URL("confirmado.html", location.href.split("#")[0].split("?")[0]).href } : undefined);
       busy(btn, false);
       if (error) return toast(/already|registered|exists/i.test(String(error.message)) ? "Este e-mail já tem conta" : friendlyError(error), true);
       if (data?.user) { S.user = data.user; saveUserCache(); }

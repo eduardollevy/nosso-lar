@@ -100,6 +100,7 @@ self.addEventListener("fetch", e => {
   }
   if (url.hostname.endsWith("supabase.co")) return; // dados e login: sempre direto na internet
 
+  if (req.mode === "navigate" && new URL(req.url).pathname.endsWith("/confirmado.html")) return; // página de e-mail confirmado: sempre direto da internet
   if (req.mode === "navigate") { abrePagina(e); return; }
   // demais arquivos (biblioteca, fonte, ícones): usa a cópia e atualiza por trás
   const isAsset = url.origin === location.origin || url.hostname === "cdn.jsdelivr.net" || url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com");
