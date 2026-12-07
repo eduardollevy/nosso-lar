@@ -1,4 +1,4 @@
-const VERSION = "nossolar-v16";
+const VERSION = "nossolar-v17";
 const CACHE_PG = VERSION;
 const PHOTOS = "nossolar-fotos-v1";
 const PHOTOS_MAX = 1500;
@@ -30,6 +30,11 @@ self.addEventListener("install", e => {
           )
         )
       )
+      .then(async () => {
+        const c = await caches.open(VERSION);
+        const p = await c.match("./index.html");
+        if (p) await guardaArquivos(await p.text(), c).catch(() => null);
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -117,6 +122,18 @@ async function versaoGuardada(c) {
   return id;
 }
 
+async function guardaArquivos(texto, c) {
+  const usados = [...texto.matchAll(/(?:href|src)="((?:style\.css|app\.js)\?v=[^"]+)"/g)].map(m => m[1]);
+
+  for (const u of usados) {
+    const url = new URL(u, self.registration.scope).href;
+    if (await c.match(url)) continue;
+    const r = await fetch(url, { cache: "reload" });
+    if (!r.ok) throw new Error("arquivo indisponível");
+    await c.put(url, r);
+  }
+}
+
 async function buscaPagina(req, pre) {
   let r = null;
 
@@ -134,6 +151,7 @@ async function buscaPagina(req, pre) {
     c = await caches.open(CACHE_PG);
 
   if (id !== (await versaoGuardada(c))) {
+    await guardaArquivos(texto, c);
     await c.put(PAGINA, new Response(texto, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
     await c.put(VERSAO_KEY, new Response(id));
   }
