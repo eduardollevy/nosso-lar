@@ -212,7 +212,6 @@ self.addEventListener("fetch", e => {
   }
 
   if (url.hostname.endsWith("supabase.co")) return;
-  if (req.mode === "navigate" && new URL(req.url).pathname.endsWith("/confirmado.html")) return;
 
   if (req.mode === "navigate") {
     abrePagina(e);
