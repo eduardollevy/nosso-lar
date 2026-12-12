@@ -22,6 +22,7 @@
   "use strict";
 
   const SPLASH_MIN = (() => {
+    if (document.documentElement.classList.contains("nosplash")) return 0;
     try {
       if (sessionStorage.getItem("app.upd")) {
         sessionStorage.removeItem("app.upd");
@@ -694,6 +695,9 @@
       return;
     }
     clearTimeout(SPLASH_T);
+    try {
+      sessionStorage.setItem("lar.aberto", "1");
+    } catch (e) {}
     const el = document.getElementById("bootsplash");
     if (!el || el.classList.contains("hide")) return;
     el.classList.add("hide");

@@ -1,4 +1,4 @@
-const VERSION = "nossolar-v18";
+const VERSION = "nossolar-v19";
 const CACHE_PG = VERSION;
 const PHOTOS = "nossolar-fotos-v1";
 const PHOTOS_MAX = 1500;
