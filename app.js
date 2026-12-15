@@ -1959,7 +1959,6 @@
     });
   }
 
-  let prevTab = null;
 
   const RISE_SEL =
     ".hero-t,.caps>*,.house-h,.rooms>*,.card.group>*,.pgrid>*,.wgrid>*,.w-sec,.bars>*,.dash-top>*,.rseg,.pg-hero,.list-bar,.rchips,.wtabs";
@@ -2136,15 +2135,6 @@
       countUp();
       if (firstIn) riseIn($("#view"));
     }
-    if (prevTab !== S.tab) {
-      const sv = $("#tabs button.on svg");
-      if (sv) {
-        sv.classList.remove("bump");
-        void sv.offsetWidth;
-        sv.classList.add("bump");
-      }
-    }
-    prevTab = S.tab;
     growBars();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
@@ -4966,8 +4956,101 @@
     reloadProjects: () => loadProjects()
   };
 
+  const tabDrag = { g: null, suppress: 0 };
+
+  document.addEventListener("pointerdown", e => {
+    const nav = e.target.closest("#tabs");
+    if (!nav || e.button > 0 || e.target.closest(".tab-add") || !matchMedia("(max-width: 899px)").matches) {
+      tabDrag.g = null;
+      return;
+    }
+    tabDrag.g = {
+      id: e.pointerId,
+      nav,
+      x0: e.clientX,
+      x: e.clientX,
+      t: performance.now(),
+      v: 0,
+      drag: false,
+      r: nav.getBoundingClientRect(),
+      hot: null
+    };
+  });
+
+  document.addEventListener("pointermove", e => {
+    const g = tabDrag.g;
+    if (!g || e.pointerId !== g.id) return;
+    const now = performance.now(),
+      dx = e.clientX - g.x;
+    g.v = g.v * 0.6 + (dx / Math.max(1, now - g.t)) * 0.4;
+    g.x = e.clientX;
+    g.t = now;
+    const nav = g.nav,
+      pill = $("#tabpill", nav),
+      list = [...nav.querySelectorAll("button[data-tab]")],
+      on = $("button.on", nav) || list[0];
+    if (!pill || !list.length) return;
+    if (!g.drag) {
+      if (Math.abs(e.clientX - g.x0) < 6) return;
+      g.drag = true;
+      try {
+        nav.setPointerCapture(e.pointerId);
+      } catch (_) {}
+      nav.classList.add("dragging");
+    }
+    const k = g.r.width / nav.offsetWidth || 1,
+      w = on.offsetWidth;
+    const first = list[0].offsetLeft,
+      last = list[list.length - 1].offsetLeft;
+    const left = Math.min(last, Math.max(first, (e.clientX - g.r.left) / k - w / 2));
+    pill.style.left = left + "px";
+    pill.style.width = w + "px";
+    pill.style.transform = `scale(${1.12 + Math.min(0.22, Math.abs(g.v) * 0.12)},1.14)`;
+    const cx = left + w / 2;
+    let near = list[0],
+      bd = 1e9;
+    list.forEach(b => {
+      const d = Math.abs(b.offsetLeft + b.offsetWidth / 2 - cx);
+      if (d < bd) {
+        bd = d;
+        near = b;
+      }
+    });
+    if (near !== g.hot) {
+      g.hot && g.hot.classList.remove("hot");
+      near.classList.add("hot");
+      g.hot = near;
+      if (navigator.vibrate)
+        try {
+          navigator.vibrate(6);
+        } catch (_) {}
+    }
+  });
+
+  const tabDragEnd = e => {
+    const g = tabDrag.g;
+    if (!g || e.pointerId !== g.id) return;
+    tabDrag.g = null;
+    if (!g.drag) return;
+    const t = e.type === "pointerup" ? g.hot : null,
+      pill = $("#tabpill", g.nav);
+    g.nav.classList.remove("dragging");
+    if (pill) pill.style.transform = "";
+    $$(".hot", g.nav).forEach(b => b.classList.remove("hot"));
+    tabDrag.suppress = performance.now() + 400;
+    if (t && t.dataset.tab !== S.tab) ACT.tab(t.dataset);
+    else placeTabPill({ left: pill && pill.style.left, width: pill && pill.style.width });
+  };
+
+  document.addEventListener("pointerup", tabDragEnd);
+  document.addEventListener("pointercancel", tabDragEnd);
+
   document.addEventListener("click", e => {
     if (e.target.closest("a[href]")) return;
+    if (performance.now() < tabDrag.suppress && e.target.closest("#tabs")) {
+      e.preventDefault();
+      return;
+    }
     const a = e.target.closest("[data-act]");
     if (!a || a.closest(".sheet-wrap")) return;
     const fn = ACT[a.dataset.act];
